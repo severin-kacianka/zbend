@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # The game renders a clean 20x20 grid with exactly one head and Score: 0.
+# spec: Snake.init.inv
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 require_tmux

@@ -1,6 +1,14 @@
 \documentclass{article}
 \usepackage{czt}
 
+%% This is the human layer of the zbend method (see README, "Z-driven laws").
+%% Markers (LaTeX comments, invisible to CZT and to the PDF):
+%%   %% id: <Name>     names the predicate on the next line; MAPPING.md has one
+%%                     row per id, ORACLES.bend one oracle per id
+%%   %% pinned         the item is a human contract: its text and its law are
+%%                     locked (scripts/zbend-check rejects edits)
+%%   %% generated      the item was added by the LLM and awaits human review
+
 \begin{document}
 
 \title{Z Specification of \texttt{snake.bend}}
@@ -10,7 +18,7 @@
 This specification covers the pure game logic of \texttt{snake.bend}:
 geometry, steering, movement, eating, and self-collision. Rendering, raw
 terminal mode, and key decoding are out of scope; decoded keys enter as
-the input \texttt{key?}. Check it with \texttt{czt zedtypecheck snake.tex}.
+the input \texttt{key?}. Check it with \texttt{czt zedtypecheck SPEC.tex}.
 
 \section{Geometry}
 
@@ -81,20 +89,29 @@ within the tick'' and for every unrecognised key.
 \end{zed}
 
 The snake body lists its cells head first. $dir$ is the direction of the
-last move, $pending$ the direction of the next move. The invariants are
-not checked by the code but hold in every reachable state: the body
-never overlaps itself, the pending direction never reverses the snake,
-and the score counts exactly the segments grown beyond the initial three.
+last move, $pending$ the direction of the next move. The invariants hold
+in every reachable state: the body is non-empty and never overlaps
+itself, the pending direction never reverses the snake, and the score
+counts exactly the segments grown beyond the initial three.
 
 \begin{schema}{Snake}
-  body : \iseq COORD \\
+  body : \seq COORD \\
   dir, pending : DIR \\
   food : COORD \\
   score : \nat \\
   status : STATUS
 \where
+%% id: Snake.inv.nonempty
+%% pinned
   body \neq \langle \rangle \\
+%% id: Snake.inv.nodup
+%% pinned
+  body \in \iseq COORD \\
+%% id: Snake.inv.noReverse
+%% pinned
   (pending, dir) \notin opposite \\
+%% id: Snake.inv.score
+%% pinned
   score = \# body - 3
 \end{schema}
 
@@ -123,13 +140,13 @@ unchanged.
 \where
   status = playing \\
   key? \neq kQuit \\
-  (key? \in \dom keyDir \implies pending' = turn(keyDir~key?, dir)) \\
+%% id: Steer.post.pending
+%% pinned
+  (key? \in \dom keyDir \implies pending' = turn(keyDir~key?, dir)) \land
   (key? \notin \dom keyDir \implies pending' = pending) \\
-  body' = body \\
-  dir' = dir \\
-  food' = food \\
-  score' = score \\
-  status' = status
+%% id: Steer.post.frame
+%% pinned
+  body' = body \land dir' = dir \land food' = food \land score' = score \land status' = status
 \end{schema}
 
 \subsection{Advancing}
@@ -151,6 +168,8 @@ cell, even though the tail would move away in the same tick.
 \begin{schema}{Crash}
   AdvanceCommon
 \where
+%% id: Crash.pre
+%% pinned
   newHead \in \ran body \\
   status' = gameOver \\
   body' = body \\
@@ -168,6 +187,8 @@ prepended and the tail cell dropped (\texttt{Snake.moved\_body}).
 \where
   newHead \notin \ran body \\
   newHead \neq food \\
+%% id: Move.post.body
+%% pinned
   body' = \langle newHead \rangle \cat front~body \\
   dir' = pending \\
   pending' = pending \\
@@ -187,9 +208,13 @@ new food is not guaranteed to be off the body.
 \where
   newHead \notin \ran body \\
   newHead = food \\
+%% id: Eat.post.body
+%% pinned
   body' = \langle newHead \rangle \cat body \\
   dir' = pending \\
   pending' = pending \\
+%% id: Eat.post.score
+%% pinned
   score' = score + 1 \\
   status' = playing
 \end{schema}
@@ -210,11 +235,9 @@ The quit key ($q$ or Ctrl-C) stops the game before any movement
   status = playing \\
   key? = kQuit \\
   status' = quit \\
-  body' = body \\
-  dir' = dir \\
-  pending' = pending \\
-  food' = food \\
-  score' = score
+%% id: Quit.post.frame
+%% generated
+  body' = body \land dir' = dir \land pending' = pending \land food' = food \land score' = score
 \end{schema}
 
 \subsection{Tick}
@@ -226,12 +249,14 @@ One game tick reads at most one key, then steers and advances, or quits
   Tick == Quit \lor (Steer \semi Advance)
 \end{zed}
 
-\section{Laws}
+\section{Conjectures}
 
 The laws of \texttt{LAWS.bend}, stated as conjectures.
 
 No turn ever reverses the snake (\texttt{Snake.turn.no\_reversal}):
 
+%% id: Turn.noReversal
+%% pinned
 \begin{zed}
   \vdash? \forall p, d : DIR @ (turn(p, d), d) \notin opposite
 \end{zed}
@@ -239,20 +264,89 @@ No turn ever reverses the snake (\texttt{Snake.turn.no\_reversal}):
 $opposite$ is symmetric and irreflexive (\texttt{Dir.is\_opposite.sym},
 \texttt{Dir.is\_opposite.irrefl}):
 
+%% id: Opposite.sym
+%% pinned
 \begin{zed}
-  \vdash? opposite \inv = opposite \land opposite \cap \id DIR = \emptyset
+  \vdash? opposite \inv = opposite
+\end{zed}
+
+%% id: Opposite.irrefl
+%% pinned
+\begin{zed}
+  \vdash? opposite \cap \id DIR = \emptyset
+\end{zed}
+
+Stepping back the way you came returns to the same cell: the wraparound
+is reversible.
+
+%% id: Step.reversible
+%% pinned
+\begin{zed}
+  \vdash? \forall d : DIR; c : COORD @ step(opposite~d, step(d, c)) = c
 \end{zed}
 
 Eating grows the body by exactly one segment
 (\texttt{Snake.grown\_body.length}), moving keeps its length
 (\texttt{Snake.moved\_body.length}):
 
+%% id: Eat.grows
+%% pinned
 \begin{zed}
   \vdash? \forall Eat @ \# body' = \# body + 1
 \end{zed}
 
+%% id: Move.keepsLength
+%% pinned
 \begin{zed}
   \vdash? \forall Move @ \# body' = \# body
+\end{zed}
+
+Only a crash ends the game: after an advance the status is $gameOver$
+exactly when the new head lands on the old body.
+
+%% id: Advance.deadIffCrash
+%% pinned
+\begin{zed}
+  \vdash? \forall Advance @ \\
+  \t1 status' = gameOver \iff step(pending, head~body) \in \ran body
+\end{zed}
+
+The initial state satisfies the state invariant (initialisation
+theorem).
+
+%% id: Snake.init.inv
+%% generated
+\begin{zed}
+  \vdash? \exists Snake~' @ InitSnake
+\end{zed}
+
+Steering and advancing preserve the state invariant, clause by clause.
+The no-overlap clause has no proof and is guarded at run time (see
+\texttt{MAPPING.md}).
+
+%% id: Steer.inv.noReverse
+%% generated
+\begin{zed}
+  \vdash? \forall Steer @ (pending', dir') \notin opposite
+\end{zed}
+
+%% id: Advance.inv.noReverse
+%% generated
+\begin{zed}
+  \vdash? \forall Advance @ status' = playing \implies (pending', dir') \notin opposite
+\end{zed}
+
+%% id: Advance.inv.proven
+%% generated
+\begin{zed}
+  \vdash? \forall Advance @ status' = playing \implies \\
+  \t1 body' \neq \langle \rangle \land score' = \# body' - 3
+\end{zed}
+
+%% id: Advance.inv.nodup
+%% generated
+\begin{zed}
+  \vdash? \forall Advance @ status' = playing \implies body' \in \iseq COORD
 \end{zed}
 
 \end{document}

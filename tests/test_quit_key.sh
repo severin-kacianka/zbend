@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Pressing 'q' prints "Bye!" and exits cleanly with status 0.
+# spec: Quit.post.frame
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 require_tmux

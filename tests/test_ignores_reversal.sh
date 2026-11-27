@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Pressing Left while moving Right is an instant 180 reversal and must be
 # ignored (Snake.turn) -- the snake keeps moving right, not into itself.
+# spec: Turn.noReversal, Steer.post.pending
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 require_tmux

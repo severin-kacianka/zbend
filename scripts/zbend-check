@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# The zbend gate: everything that must hold before SPEC.tex, ORACLES.bend,
+# LAWS.bend, PROOF.bend and the code are accepted together.
+#
+#   1. SPEC.tex typechecks with CZT (its exit code lies, so the output is read)
+#   2. MAPPING.md is current, and no pinned id is at tier "doc"
+#   3. pinned Z lines and the laws citing them match SPEC.lock
+#   4. bend PROOF.bend checks, with no ?TODO / @unsafe anywhere
+#   5. every mutant in mutants/*.sed still compiles but makes a proof fail
+#   6. tests/run.sh passes (skip with --no-tests)
+#
+# Usage: scripts/zbend-check [--no-tests] [--lock]
+#   --lock   rewrite SPEC.lock from the current pinned items (a human action)
+set -uo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+run_tests=1; lock=0
+for a in "$@"; do
+  case "$a" in
+    --no-tests) run_tests=0 ;;
+    --lock) lock=1 ;;
+    *) echo "usage: $0 [--no-tests] [--lock]" >&2; exit 2 ;;
+  esac
+done
+
+status=0
+ok()   { printf '  ok    %s\n' "$1"; }
+bad()  { printf '  FAIL  %s\n' "$1"; status=1; }
+
+echo "1. CZT typecheck"
+out=$(czt zedtypecheck SPEC.tex 2>&1)
+if echo "$out" | grep -qE 'ERROR|ParseException|Exception'; then
+  echo "$out" | grep -E 'ERROR|Exception' | head -5
+  bad "SPEC.tex"
+else
+  ok "SPEC.tex ($(echo "$out" | grep -o 'Conjectures = [0-9]*'))"
+fi
+
+echo "2. MAPPING.md"
+if scripts/zbend-mapping --check >/dev/null 2>&1; then
+  ok "current"
+else
+  bad "stale: run scripts/zbend-mapping"
+fi
+docpinned=$(awk -F'|' '$3 ~ /pinned/ && $6 ~ /doc/ {print $2}' MAPPING.md | tr -d ' `')
+[ -z "$docpinned" ] && ok "no pinned id at tier doc" || bad "pinned ids not enforced: $docpinned"
+
+echo "3. SPEC.lock (pinned items)"
+# A pinned item's fingerprint: its MAPPING row's Z text, plus the full text
+# of every law whose "# spec:" line cites it (law name through blank line).
+fingerprint() {
+  awk -F'|' '$3 ~ /pinned/ {gsub(/[ `]/, "", $2); print $2 "\t" $4}' MAPPING.md | sort |
+  while IFS=$'\t' read -r id z; do
+    laws=$(awk -v id="$id" '
+      /^# spec:/ { cites = ($0 ~ "[ ,]" id "([ ,(]|$)") }
+      /^law /    { inlaw = cites }
+      inlaw      { print }
+      /^$/       { inlaw = 0; cites = 0 }' LAWS.bend)
+    printf '%s\t%s\n' "$id" "$(printf '%s\n%s' "$z" "$laws" | sha256sum | cut -c1-16)"
+  done
+}
+if [ "$lock" = 1 ]; then
+  fingerprint > SPEC.lock
+  ok "SPEC.lock rewritten ($(wc -l < SPEC.lock) pinned ids)"
+elif [ ! -f SPEC.lock ]; then
+  bad "no SPEC.lock: run $0 --lock once the pinned items are reviewed"
+elif diff <(fingerprint) SPEC.lock >/dev/null; then
+  ok "pinned Z text and laws unchanged ($(wc -l < SPEC.lock) ids)"
+else
+  diff <(fingerprint) SPEC.lock | grep '^[<>]' | sed 's/^[<>] //' | cut -f1 | sort -u | sed 's/^/    changed or missing: /'
+  bad "pinned item edited: review, then $0 --lock"
+fi
+
+echo "4. bend PROOF.bend"
+out=$(bend PROOF.bend --check-only 2>&1)
+if echo "$out" | grep -q '^ALL PROOFS CHECK'; then
+  ok "ALL PROOFS CHECK"
+else
+  echo "$out" | tail -12
+  bad "proofs"
+fi
+holes=$(grep -nE '\?TODO|@unsafe' -- *.bend | grep -v '^snake_buggy\|^PROOF_buggy\|^LAWS_buggy' || true)
+[ -z "$holes" ] && ok "no ?TODO / @unsafe" || { echo "$holes"; bad "escape hatches"; }
+
+echo "5. mutants"
+for m in mutants/*.sed; do
+  [ -e "$m" ] || { bad "no mutants/*.sed"; break; }
+  target=$(sed -n 's/^# file: //p' "$m")
+  tmp=$(mktemp -d)
+  cp -- *.bend "$tmp"/
+  sed -i -f "$m" "$tmp/$target"
+  if cmp -s "$target" "$tmp/$target"; then
+    bad "$m: sed matched nothing"
+  elif ! bend "$tmp/$target" --check-only >/dev/null 2>&1; then
+    bad "$m: mutant does not compile (weak mutant)"
+  else
+    out=$(cd "$tmp" && bend PROOF.bend --check-only 2>&1)
+    if echo "$out" | grep -q '^SOME PROOFS FAIL'; then
+      ok "$m: $(echo "$out" | grep -o 'Location: Laws\.[^ ]*' | head -1 | sed 's/Location: //') fails"
+    else
+      bad "$m: no law catches it"
+    fi
+  fi
+  rm -rf "$tmp"
+done
+
+if [ "$run_tests" = 1 ]; then
+  echo "6. tests/run.sh"
+  out=$(tests/run.sh 2>&1)
+  if echo "$out" | grep -q '0 failed'; then
+    ok "$(echo "$out" | grep '^Results')"
+  else
+    echo "$out" | tail -15
+    bad "tests"
+  fi
+else
+  echo "6. tests/run.sh skipped (--no-tests)"
+fi
+
+[ "$status" = 0 ] && echo "GATE PASSED" || echo "GATE FAILED"
+exit "$status"

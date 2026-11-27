@@ -1,60 +1,10 @@
 import Base
+import ./snake_core.bend as Game
+import ./ORACLES.bend as Spec
 
-# ---- Geometry ----
-
-type Dir is Data:
-  Up{}
-  Down{}
-  Left{}
-  Right{}
-
-type Coord is Data:
-  Coord{x: U32, y: U32}
-
-def Coord.eq(a: Coord, b: Coord) -> Bool:
-  match a b:
-    case Coord{ax, ay} Coord{bx, by}:
-      Bool.and(U32.is_eq(ax, bx), U32.is_eq(ay, by))
-
-def Dir.is_opposite(a: Dir, b: Dir) -> Bool:
-  match a b:
-    case Up{} Down{}:
-      True{}
-    case Down{} Up{}:
-      True{}
-    case Left{} Right{}:
-      True{}
-    case Right{} Left{}:
-      True{}
-    case _ _:
-      False{}
-
-def Dir.step(d: Dir, c: Coord) -> Coord:
-  match d c:
-    case Up{} Coord{x, y}:
-      Coord{x, U32.mod((y + 19 : U32), 20)}
-    case Down{} Coord{x, y}:
-      Coord{x, U32.mod((y + 1 : U32), 20)}
-    case Left{} Coord{x, y}:
-      Coord{U32.mod((x + 19 : U32), 20), y}
-    case Right{} Coord{x, y}:
-      Coord{U32.mod((x + 1 : U32), 20), y}
-
-def Maybe.eq_coord(m: Maybe<&2, Coord>, c: Coord) -> Bool:
-  match m:
-    case None{}:
-      False{}
-    case Some{h}:
-      Coord.eq(h, c)
-
-# ---- Game state ----
-
-type GameState is Data:
-  Playing{body: List<&2, Coord>, dir: Dir, pending: Dir, food: Coord, score: U32}
-
-type Step is Data:
-  Alive{state: GameState}
-  Dead{score: U32}
+# The IO shell: rendering, raw terminal mode, key reading, the random food
+# draw, and the run-time guards from MAPPING.md. All game logic is in
+# snake_core.bend.
 
 def Term.esc() -> String:
   String.from_list([Char.from_u32(27)])
@@ -85,31 +35,31 @@ def Grid.cell_char.pick1(isHead: Bool, isBody: Bool, isFood: Bool) -> String:
     case False{}:
       Grid.cell_char.pick2(isBody, isFood)
 
-def Grid.cell_char(x: U32, y: U32, +body: List<&2, Coord>, +food: Coord) -> String:
-  +here = {Coord{x, y} : Coord}
-  isHead = Maybe.eq_coord(List.head(&2, Coord, body), here)
-  isBody = List.contains(~Coord, ~Coord.eq, body, here)
-  isFood = Coord.eq(here, food)
+def Grid.cell_char(x: U32, y: U32, +body: List<&2, Game.Coord>, +food: Game.Coord) -> String:
+  +here = {Game.Coord{x, y} : Game.Coord}
+  isHead = Game.Maybe.eq_coord(List.head(&2, Game.Coord, body), here)
+  isBody = List.contains(~Game.Coord, ~Game.Coord.eq, body, here)
+  isFood = Game.Coord.eq(here, food)
   Grid.cell_char.pick1(isHead, isBody, isFood)
 
-def Grid.render_row(fuel: Nat, +y: U32, +x: U32, +body: List<&2, Coord>, +food: Coord) -> String:
+def Grid.render_row(fuel: Nat, +y: U32, +x: U32, +body: List<&2, Game.Coord>, +food: Game.Coord) -> String:
   match fuel:
     case 0n:
       ""
     case 1n+f:
       Grid.cell_char(x, y, body, food) ++ Grid.render_row(f, y, (x + 1 : U32), body, food)
 
-def Grid.render_rows(fuel: Nat, +y: U32, +body: List<&2, Coord>, +food: Coord) -> String:
+def Grid.render_rows(fuel: Nat, +y: U32, +body: List<&2, Game.Coord>, +food: Game.Coord) -> String:
   match fuel:
     case 0n:
       ""
     case 1n+f:
       Grid.render_row(20n, y, 0, body, food) ++ Term.nl() ++ Grid.render_rows(f, (y + 1 : U32), body, food)
 
-def Grid.render(state: GameState) -> String:
+def Grid.render(state: Game.GameState) -> String:
   match state:
-    case Playing{body, dir, pending, food, score}:
-      Grid.render_rows(20n, 0, body, food) ++ "Score: " ++ U32.show(score) ++ Term.nl()
+    case Game.Playing{body, dir, pending, food, score}:
+      Grid.render_rows(20n, 0, body, food) ++ "Score: " ++ Nat.show(score) ++ Term.nl()
 
 # ---- Terminal control ----
 
@@ -210,130 +160,99 @@ def Reader.next_key.got(pair: File & U32) -> IO(File & U32):
 def Reader.next_key(file: File) -> IO(File & U32):
   IO.bind(File & U32, File & U32, Reader.read_byte(file), pair => Reader.next_key.got(pair))
 
-# ---- Game logic ----
+# ---- Food ----
 
-def Snake.head_of.pick(h: Maybe<&2, Coord>) -> Coord:
-  match h:
-    case None{}:
-      Coord{0, 0}
-    case Some{c}:
-      c
+def Snake.spawn_food.draw() -> IO(Game.Coord):
+  IO.bind(U32, Game.Coord, IO.try(U32, IO.random_u32()), rx =>
+    IO.bind(U32, Game.Coord, IO.try(U32, IO.random_u32()), ry =>
+      IO.pure(Game.Coord, Game.Coord{U32.mod(rx, 20), U32.mod(ry, 20)})))
 
-def Snake.head_of(body: List<&2, Coord>) -> Coord:
-  Snake.head_of.pick(List.head(&2, Coord, body))
-
-def Snake.turn.pick(bad: Bool, pending: Dir, dir: Dir) -> Dir:
-  match bad:
-    case True{}:
-      dir
-    case False{}:
-      pending
-
-def Snake.turn(+pending: Dir, +dir: Dir) -> Dir:
-  Snake.turn.pick(Dir.is_opposite(pending, dir), pending, dir)
-
-def Snake.on_key.dir4(code: U32, +body: List<&2, Coord>, +dir: Dir, pending: Dir, +food: Coord, +score: U32) -> GameState:
-  isLeft = U32.is_eq(code, 4)
-  Bool.pick(GameState, isLeft, Playing{body, dir, Snake.turn(Left{}, dir), food, score},
-    Playing{body, dir, pending, food, score})
-
-def Snake.on_key.dir3(+code: U32, +body: List<&2, Coord>, +dir: Dir, pending: Dir, +food: Coord, +score: U32) -> GameState:
-  isRight = U32.is_eq(code, 3)
-  Bool.pick(GameState, isRight, Playing{body, dir, Snake.turn(Right{}, dir), food, score},
-    Snake.on_key.dir4(code, body, dir, pending, food, score))
-
-def Snake.on_key.dir2(+code: U32, +body: List<&2, Coord>, +dir: Dir, pending: Dir, +food: Coord, +score: U32) -> GameState:
-  isDown = U32.is_eq(code, 2)
-  Bool.pick(GameState, isDown, Playing{body, dir, Snake.turn(Down{}, dir), food, score},
-    Snake.on_key.dir3(code, body, dir, pending, food, score))
-
-def Snake.on_key.dir(+code: U32, +body: List<&2, Coord>, +dir: Dir, pending: Dir, +food: Coord, +score: U32) -> GameState:
-  isUp = U32.is_eq(code, 1)
-  Bool.pick(GameState, isUp, Playing{body, dir, Snake.turn(Up{}, dir), food, score},
-    Snake.on_key.dir2(code, body, dir, pending, food, score))
-
-def Snake.on_key(code: U32, state: GameState) -> GameState:
-  match state:
-    case Playing{body, dir, pending, food, score}:
-      Snake.on_key.dir(code, body, dir, pending, food, score)
-
-def Snake.spawn_food.draw() -> IO(Coord):
-  IO.bind(U32, Coord, IO.try(U32, IO.random_u32()), rx =>
-    IO.bind(U32, Coord, IO.try(U32, IO.random_u32()), ry =>
-      IO.pure(Coord, Coord{U32.mod(rx, 20), U32.mod(ry, 20)})))
-
-def Snake.spawn_food(fuel: Nat, +body: List<&2, Coord>) -> IO(Coord):
+def Snake.spawn_food(fuel: Nat, +body: List<&2, Game.Coord>) -> IO(Game.Coord):
   match fuel:
     case 0n:
       Snake.spawn_food.draw()
     case 1n+f:
-      IO.bind(Coord, Coord, Snake.spawn_food.draw(), +c =>
-        Bool.pick(IO(Coord), List.contains(~Coord, ~Coord.eq, body, c),
-          Snake.spawn_food(f, body), IO.pure(Coord, c)))
+      IO.bind(Game.Coord, Game.Coord, Snake.spawn_food.draw(), +c =>
+        Bool.pick(IO(Game.Coord), List.contains(~Game.Coord, ~Game.Coord.eq, body, c),
+          Snake.spawn_food(f, body), IO.pure(Game.Coord, c)))
 
-def Snake.grown_body(newHead: Coord, body: List<&2, Coord>) -> List<&2, Coord>:
-  newHead <> body
-
-def Snake.moved_body(newHead: Coord, +body: List<&2, Coord>) -> List<&2, Coord>:
-  List.take(&2, Coord, newHead <> body, List.length(&2, Coord, body))
-
-def Snake.advance.eaten(ate: Bool, +newHead: Coord, +dir: Dir, +body: List<&2, Coord>, +food: Coord, +score: U32) -> IO(Step):
-  match ate:
-    case False{}:
-      IO.pure(Step, Alive{Playing{Snake.moved_body(newHead, body), dir, dir, food, score}})
-    case True{}:
-      +grown = Snake.grown_body(newHead, body)
-      IO.bind(Coord, Step, Snake.spawn_food(8n, grown), newFood =>
-        IO.pure(Step, Alive{Playing{grown, dir, dir, newFood, (score + 1 : U32)}}))
-
-def Snake.advance.crashed(crashed: Bool, +newHead: Coord, +dir: Dir, +body: List<&2, Coord>, +food: Coord, +score: U32) -> IO(Step):
-  match crashed:
-    case True{}:
-      IO.pure(Step, Dead{score})
-    case False{}:
-      Snake.advance.eaten(Coord.eq(newHead, food), newHead, dir, body, food, score)
-
-def Snake.advance(state: GameState) -> IO(Step):
+def Snake.refeed(state: Game.GameState) -> IO(Game.GameState):
   match state:
-    case Playing{+body, dir, +pending, food, score}:
-      +newHead = Dir.step(pending, Snake.head_of(body))
-      Snake.advance.crashed(List.contains(~Coord, ~Coord.eq, body, newHead), newHead, pending, body, food, score)
+    case Game.Playing{+body, dir, pending, food, score}:
+      IO.bind(Game.Coord, Game.GameState, Snake.spawn_food(8n, body), newFood =>
+        IO.pure(Game.GameState, Game.Playing{body, dir, pending, newFood, score}))
+
+# ---- Guards (MAPPING.md tier "guard") ----
+#
+# Z predicates with no proven law are checked here at run time, after the
+# pure step and before the state is used again. A violation ends the game
+# with a message naming the oracle, so a bug can never go unnoticed.
+
+type Checked is Data:
+  Ok{step: Game.Step}
+  Violated{oracle: String}
+
+# guard: Snake.inv.nonempty, Snake.inv.nodup, Snake.inv.noReverse, Snake.inv.score, Advance.inv.nodup
+def Snake.guard.inv(step: Game.Step) -> Checked:
+  match step:
+    case Game.Dead{score}:
+      Ok{Game.Dead{score}}
+    case Game.Alive{+state}:
+      Bool.pick(Checked, Spec.Snake.inv(state), Ok{Game.Alive{state}}, Violated{"Spec.Snake.inv"})
+    case Game.Ate{+state}:
+      Bool.pick(Checked, Spec.Snake.inv(state), Ok{Game.Ate{state}}, Violated{"Spec.Snake.inv"})
+
+# guard: Crash.pre, Move.post.body, Eat.post.body, Eat.post.score
+def Snake.guard.post(+state: Game.GameState, +step: Game.Step) -> Checked:
+  Bool.pick(Checked, Spec.Advance.post(state, step), Snake.guard.inv(step), Violated{"Spec.Advance.post"})
+
+def Snake.advance.checked(+state: Game.GameState) -> Checked:
+  Snake.guard.post(state, Game.Snake.advance.pure(state))
 
 # ---- Main loop ----
 
 type Next is Data:
-  Continue{state: GameState}
+  Continue{state: Game.GameState}
   Stop{}
 
-def Next.pick(-A: Type, n: Next, onStop: A, onContinue: GameState -> A) -> A:
+def Next.pick(-A: Type, n: Next, onStop: A, onContinue: Game.GameState -> A) -> A:
   match n:
     case Stop{}:
       onStop
     case Continue{state}:
       onContinue(state)
 
-def GameLoop.on_tick(step: Step) -> IO(Next):
-  match step:
-    case Dead{score}:
-      IO.bind(Unit, Next, Term.raw_off(), u1 =>
-        IO.bind(Unit, Next,
-          IO.print("Game over! Score: " ++ U32.show(score) ++ " -- press any key to exit."),
-          u2 => IO.pure(Next, Stop{})))
-    case Alive{state}:
-      IO.pure(Next, Continue{state})
+def GameLoop.halt(message: String) -> IO(Next):
+  IO.bind(Unit, Next, Term.raw_off(), u1 =>
+    IO.bind(Unit, Next, IO.print(message), u2 => IO.pure(Next, Stop{})))
 
-def GameLoop.step(isQuit: Bool, code: U32, state: GameState) -> IO(Next):
+def GameLoop.on_step(step: Game.Step) -> IO(Next):
+  match step:
+    case Game.Dead{score}:
+      GameLoop.halt("Game over! Score: " ++ Nat.show(score) ++ " -- press any key to exit.")
+    case Game.Alive{state}:
+      IO.pure(Next, Continue{state})
+    case Game.Ate{state}:
+      IO.bind(Game.GameState, Next, Snake.refeed(state), fed => IO.pure(Next, Continue{fed}))
+
+def GameLoop.on_tick(checked: Checked) -> IO(Next):
+  match checked:
+    case Violated{oracle}:
+      GameLoop.halt("Invariant violated: " ++ oracle ++ " -- press any key to exit.")
+    case Ok{step}:
+      GameLoop.on_step(step)
+
+def GameLoop.step(isQuit: Bool, code: U32, state: Game.GameState) -> IO(Next):
   match isQuit:
     case True{}:
-      IO.bind(Unit, Next, Term.raw_off(), u1 =>
-        IO.bind(Unit, Next, IO.print("Bye!"), u2 => IO.pure(Next, Stop{})))
+      GameLoop.halt("Bye!")
     case False{}:
-      IO.bind(Step, Next, Snake.advance(Snake.on_key(code, state)), step => GameLoop.on_tick(step))
+      GameLoop.on_tick(Snake.advance.checked(Game.Snake.on_key(code, state)))
 
-def GameLoop.on_key(+code: U32, state: GameState) -> IO(Next):
+def GameLoop.on_key(+code: U32, state: Game.GameState) -> IO(Next):
   GameLoop.step(U32.is_eq(code, 5), code, state)
 
-def GameLoop.run(fuel: Nat, +state: GameState, pair: File & U32) -> IO(Unit):
+def GameLoop.run(fuel: Nat, +state: Game.GameState, pair: File & U32) -> IO(Unit):
   match fuel:
     case 0n:
       (file, code) = pair
@@ -345,11 +264,8 @@ def GameLoop.run(fuel: Nat, +state: GameState, pair: File & U32) -> IO(Unit):
           Next.pick(IO(Unit), next, Term.raw_off(),
             s => IO.bind(File & U32, Unit, Reader.next_key(file), newPair => GameLoop.run(f, s, newPair)))))
 
-def Main.initial_state() -> GameState:
-  Playing{[Coord{10, 10}, Coord{9, 10}, Coord{8, 10}], Right{}, Right{}, Coord{15, 10}, 0}
-
 def main() -> IO(Unit):
   IO.bind(Unit, Unit, Term.raw_on(), u1 =>
     IO.bind(File, Unit, Term.open(), tty =>
       IO.bind(File & U32, Unit, Reader.next_key(tty), pair =>
-        GameLoop.run(4294967295n, Main.initial_state(), pair))))
+        GameLoop.run(4294967295n, Game.Snake.initial_state(), pair))))

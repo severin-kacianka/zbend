@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Raw mode disables SIGINT generation, so Ctrl-C arrives as byte 3 and must
 # be treated as a clean quit (same as 'q'), not ignored or left hanging.
+# spec: Quit.post.frame
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 require_tmux

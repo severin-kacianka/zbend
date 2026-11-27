@@ -1,0 +1,17 @@
+Advance.deadIffCrash	67491863484171ed
+Crash.pre	1369ee9cbd5c935a
+Eat.grows	18385a84937b5a2a
+Eat.post.body	c8f4c47bc7ed44cc
+Eat.post.score	b2f4a959a1a314a2
+Move.keepsLength	f86912f9c90bf5ec
+Move.post.body	f6d9868c1cc8f0cc
+Opposite.irrefl	1fa3f6d7abb50c23
+Opposite.sym	9be8056849e80d54
+Snake.inv.nodup	21f2533b45c9423d
+Snake.inv.nonempty	0ba287e167dbd856
+Snake.inv.noReverse	9d05ba19d7163ac6
+Snake.inv.score	5be9ba6f6533769d
+Steer.post.frame	87e64eb7eea77c99
+Steer.post.pending	c31b6f612b9a4db9
+Step.reversible	0869e4f2ff0d05c5
+Turn.noReversal	0f4a48206e32c687

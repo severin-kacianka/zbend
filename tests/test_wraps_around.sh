@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Classic Nokia-style wraparound: the snake re-enters from the opposite
 # edge instead of dying at the wall.
+# spec: Step.reversible
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 require_tmux

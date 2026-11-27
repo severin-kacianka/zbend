@@ -2,6 +2,7 @@
 # Steer deliberately onto the food (wherever it randomly spawned) and
 # confirm the score increments -- exercises collision, growth, and
 # food respawn together, deterministically rather than by luck.
+# spec: Eat.post.score, Eat.grows
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 require_tmux
