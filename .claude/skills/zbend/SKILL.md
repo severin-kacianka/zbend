@@ -37,9 +37,8 @@ repo's `examples/snake/PROOF.bend`: `Bool.disc`, `Bool.false_is_not_true`, `Bool
 2. **Complete the spec** where the user left gaps (missing invariants,
    initialisation theorem, preservation conjectures, frame conditions). Add
    each as a new `%% id:` with `%% generated`. Keep the Z idiomatic
-   (`\forall Op @ ...`, `\exists S' @ Init`). Run `czt zedtypecheck SPEC.tex`
-   and read its output: the exit code is always 0, look for `ERROR` and
-   `ParseException`.
+   (`\forall Op @ ...`, `\exists S' @ Init`). Run `scripts/zbend-typecheck`
+   (it wraps `czt zedtypecheck` with a real exit code).
 3. **Oracles**: for each id without a `def <Id>` in `ORACLES.bend`, write one.
    Rules: quote the Z line in the comment above; use only Base functions
    (`Bool.and/not`, `List.contains/all/length/take`, `Nat.is_eq`, `U32.is_eq`,

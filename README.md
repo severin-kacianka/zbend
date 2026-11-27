@@ -78,7 +78,7 @@ is *not* caught by a law, or if a test fails.
 
 | Step | Human | AI (`.claude/skills/zbend/SKILL.md`) | Gate |
 |---|---|---|---|
-| write the spec, possibly partial | `SPEC.tex`, mark `%% pinned` | — | `czt zedtypecheck` |
+| write the spec, possibly partial | `SPEC.tex`, mark `%% pinned` | — | `scripts/zbend-typecheck` |
 | fill the gaps | — | adds `%% generated` items | — |
 | derive | — | oracles, code, laws, proofs, guards, tests, mutants | `bend PROOF.bend`, mutants |
 | review | `MAPPING.md`, `ORACLES.bend`, generated items | — | mapping current, no pinned `doc` |
@@ -122,7 +122,8 @@ want tracked; `%% pinned` under the id for the ones that are your
 contract. Leave gaps: the AI fills them in later as `%% generated`.
 
 ```sh
-czt zedtypecheck SPEC.tex        # look for ERROR / ParseException; the exit code is always 0
+scripts/zbend-typecheck          # CZT typecheck with an honest exit code
+scripts/zbend-pdf                # optional: render SPEC.pdf
 scripts/zbend-mapping            # MAPPING.md: every id at tier doc, nothing derived yet
 git add -A && git commit -m "Spec"
 ```
@@ -256,7 +257,7 @@ printf 'inc\ninc\nshow\ndec\nquit\n' | bend counter.bend     # 1 2 2 1
 ## Toolkit layout
 
 ```
-scripts/     zbend-check (the gate), zbend-mapping, zbend-init, zbend-clean
+scripts/     zbend-check (the gate), zbend-mapping, zbend-init, zbend-clean, zbend-typecheck, zbend-pdf
 templates/   what zbend-init puts into a new project (czt.sty, AGENTS.md, SPEC.tex skeleton, zbend.conf)
 .claude/     the zbend skill: the AI-side procedure
 examples/    snake/ (a terminal game) and counter/ (stdin I/O), two complete zbend projects
@@ -267,13 +268,13 @@ examples/    snake/ (a terminal game) and counter/ (stdin I/O), two complete zbe
 Inside any zbend project:
 
 ```sh
-czt zedtypecheck SPEC.tex        # typecheck the Z (read the output)
+scripts/zbend-typecheck          # typecheck the Z with CZT (exit 1 on errors, unlike czt itself)
+scripts/zbend-pdf                # render SPEC.pdf (pdflatex in a temp dir, no .aux/.log litter)
 scripts/zbend-mapping            # regenerate MAPPING.md
 scripts/zbend-check              # the whole gate (--no-tests to skip the test suite)
 scripts/zbend-check --lock       # human sign-off: refresh SPEC.lock
 scripts/zbend-clean              # remove every derived file, keep SPEC.*; -n previews, --tests drops tests too
 bend PROOF.bend                  # just the proofs -> ALL PROOFS CHECK
-pdflatex SPEC.tex                # rebuild SPEC.pdf
 ```
 
 ## Requirements
@@ -288,7 +289,8 @@ pdflatex SPEC.tex                # rebuild SPEC.pdf
   chmod +x ~/.local/bin/czt
   czt zedtypecheck SPEC.tex
   ```
-  Its exit code is 0 even on errors: read the output.
+  Its exit code is 0 even on errors; `scripts/zbend-typecheck` wraps it
+  with a real one.
 - `tmux` — for the example's test suite and therefore its gate.
 - `python3` (standard library only) — for `scripts/zbend-mapping`.
 - `pdflatex` with `texlive-latex-recommended`, `texlive-fonts-recommended`

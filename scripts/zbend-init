@@ -29,7 +29,9 @@ put "$src/scripts/zbend-check" scripts/zbend-check
 put "$src/scripts/zbend-mapping" scripts/zbend-mapping
 put "$src/scripts/zbend-init" scripts/zbend-init
 put "$src/scripts/zbend-clean" scripts/zbend-clean
-chmod +x scripts/zbend-check scripts/zbend-mapping scripts/zbend-init scripts/zbend-clean
+put "$src/scripts/zbend-typecheck" scripts/zbend-typecheck
+put "$src/scripts/zbend-pdf" scripts/zbend-pdf
+chmod +x scripts/zbend-check scripts/zbend-mapping scripts/zbend-init scripts/zbend-clean scripts/zbend-typecheck scripts/zbend-pdf
 put "$src/.claude/skills/zbend/SKILL.md" .claude/skills/zbend/SKILL.md
 put "$src/templates/czt.sty" czt.sty
 put "$src/templates/AGENTS.md" AGENTS.md
@@ -48,7 +50,7 @@ cat <<EOF
 
 Next:
   1. put your Z in SPEC.tex (one predicate per line, %% id: + %% pinned above it)
-  2. czt zedtypecheck SPEC.tex          # read the output; the exit code lies
+  2. scripts/zbend-typecheck            # CZT, with an honest exit code
   3. scripts/zbend-mapping              # MAPPING.md: every id at tier doc for now
   4. in Claude Code: /zbend             # derives oracles, code, laws, proofs, guards
   5. scripts/zbend-check --no-tests     # then review MAPPING.md and ORACLES.bend

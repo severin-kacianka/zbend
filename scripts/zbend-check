@@ -33,12 +33,11 @@ ok()   { printf '  ok    %s\n' "$1"; }
 bad()  { printf '  FAIL  %s\n' "$1"; status=1; }
 
 echo "1. CZT typecheck"
-out=$(czt zedtypecheck "$SPEC" 2>&1)
-if echo "$out" | grep -qE 'ERROR|ParseException|Exception'; then
-  echo "$out" | grep -E 'ERROR|Exception' | head -5
-  bad "$SPEC"
+if out=$(scripts/zbend-typecheck 2>&1); then
+  echo "$out" | sed 's/^/  /'
 else
-  ok "$SPEC ($(echo "$out" | grep -o 'Conjectures = [0-9]*'))"
+  echo "$out" | sed 's/^/  /'
+  bad "$SPEC"
 fi
 
 echo "2. MAPPING.md"

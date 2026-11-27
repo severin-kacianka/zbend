@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Typecheck the Z specification with CZT and exit non-zero on errors
+# (czt itself exits 0 whatever happens, so the output has to be read).
+#
+# Usage: scripts/zbend-typecheck [--quiet]
+#   --quiet  print nothing unless the check fails
+set -uo pipefail
+[ -f zbend.conf ] || { echo "no zbend.conf here: run from the project root" >&2; exit 2; }
+conf() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([^#]*\).*/\1/p" zbend.conf | sed 's/[[:space:]]*$//' | head -1; }
+SPEC=$(conf spec); SPEC=${SPEC:-SPEC.tex}
+
+quiet=0
+case "${1:-}" in
+  "") ;;
+  --quiet) quiet=1 ;;
+  *) echo "usage: $0 [--quiet]" >&2; exit 2 ;;
+esac
+
+command -v czt >/dev/null 2>&1 || {
+  echo "czt not found: download czt.jar to ~/.czt/czt.jar and create ~/.local/bin/czt" >&2
+  echo '  printf '"'"'#!/bin/sh\nexec java -jar "$HOME/.czt/czt.jar" "$@"\n'"'"' > ~/.local/bin/czt && chmod +x ~/.local/bin/czt' >&2
+  exit 2
+}
+[ -f "$SPEC" ] || { echo "no $SPEC" >&2; exit 1; }
+
+out=$(czt zedtypecheck "$SPEC" 2>&1)
+if echo "$out" | grep -qE 'ERROR|ParseException|Exception'; then
+  echo "$out" | sed '/^Summary information/,$d' | grep -v '^[[:space:]]*$'
+  echo "FAIL  $SPEC"
+  exit 1
+fi
+if [ "$quiet" = 0 ]; then
+  summary=$(echo "$out" | grep -oE '(Schemas|Axioms|Conjectures) = [0-9]+' | paste -sd, - | sed 's/,/, /g')
+  echo "ok    $SPEC${summary:+ ($summary)}"
+fi

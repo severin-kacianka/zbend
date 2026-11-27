@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Render the Z specification to PDF with pdflatex, in a temporary
+# directory so no .aux/.log files land in the project. czt.sty is taken
+# from the project directory (a copy or a symlink into the toolkit).
+#
+# Usage: scripts/zbend-pdf
+set -uo pipefail
+[ -f zbend.conf ] || { echo "no zbend.conf here: run from the project root" >&2; exit 2; }
+conf() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([^#]*\).*/\1/p" zbend.conf | sed 's/[[:space:]]*$//' | head -1; }
+SPEC=$(conf spec); SPEC=${SPEC:-SPEC.tex}
+PDF="${SPEC%.tex}.pdf"
+
+[ $# = 0 ] || { echo "usage: $0" >&2; exit 2; }
+command -v pdflatex >/dev/null 2>&1 || {
+  echo "pdflatex not found: install texlive-latex-recommended texlive-fonts-recommended texlive-science" >&2
+  exit 2
+}
+[ -f "$SPEC" ] || { echo "no $SPEC" >&2; exit 1; }
+[ -e czt.sty ] || echo "warning: no czt.sty here; the project's zbend-init puts one next to $SPEC" >&2
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+run() { TEXINPUTS="$PWD:" pdflatex -interaction=nonstopmode -halt-on-error -output-directory "$tmp" "$SPEC" > "$tmp/build.out" 2>&1; }
+log="$tmp/${SPEC%.tex}.log"
+if ! run; then
+  grep -A3 '^!' "$log" 2>/dev/null | head -15 || tail -15 "$tmp/build.out"
+  echo "FAIL  $PDF"
+  exit 1
+fi
+grep -q 'Rerun to get' "$log" 2>/dev/null && run
+if grep -q 'Font shape .U/stmry/m/n. undefined' "$log" 2>/dev/null; then
+  echo "warning: the stmaryrd font is missing, so some Z symbols are drawn wrongly (install texlive-science)" >&2
+fi
+cp "$tmp/$PDF" "$PDF"
+pages=$(command -v pdfinfo >/dev/null 2>&1 && pdfinfo "$PDF" 2>/dev/null | sed -n 's/^Pages:[[:space:]]*//p')
+echo "ok    $PDF${pages:+ ($pages pages)}"
