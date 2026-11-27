@@ -11,7 +11,7 @@ Start by reading `zbend.conf` for the file names of this project, then
 `bend guide` once. In a fresh project (no `ORACLES.bend`/`LAWS.bend` yet)
 create them from scratch following the table below; the toolkit lemmas
 named in step 6 then have to be written too (copy them from the zbend
-repo's `PROOF.bend`: `Bool.disc`, `Bool.false_is_not_true`, `Bool.and_true`,
+repo's `examples/snake/PROOF.bend`: `Bool.disc`, `Bool.false_is_not_true`, `Bool.and_true`,
 `Bool.not_false`, `Nat.cmp.refl`, `Nat.is_eq.refl`).
 
 ## Files and their roles

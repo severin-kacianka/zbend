@@ -1,0 +1,50 @@
+\documentclass{article}
+\usepackage{czt}
+
+%% zbend markers (LaTeX comments, invisible to CZT and to the PDF):
+%%   %% id: <Name>   names the predicate on the next line (one row in MAPPING.md)
+%%   %% pinned       a human contract: its text and its law are locked
+%%   %% generated    added by the LLM, awaiting human review
+
+\begin{document}
+
+\title{Z Specification}
+\date{}
+\maketitle
+
+\section{State}
+
+\begin{schema}{State}
+  count : \nat
+\where
+%% id: State.inv.bounded
+%% pinned
+  count \leq 10
+\end{schema}
+
+\begin{schema}{Init}
+  State~'
+\where
+  count' = 0
+\end{schema}
+
+\section{Operations}
+
+\begin{schema}{Increment}
+  \Delta State
+\where
+  count < 10 \\
+%% id: Increment.post
+%% pinned
+  count' = count + 1
+\end{schema}
+
+\section{Conjectures}
+
+%% id: Init.inv
+%% generated
+\begin{zed}
+  \vdash? \exists State~' @ Init
+\end{zed}
+
+\end{document}
