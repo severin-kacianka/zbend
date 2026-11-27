@@ -27,7 +27,7 @@ bend version          # expect 2.0.40 or newer
 ### 2. Play the game
 
 ```sh
-git clone <this repo> zbend && cd zbend
+git clone git@github.com:severin-kacianka/zbend.git && cd zbend
 bend snake.bend
 ```
 
