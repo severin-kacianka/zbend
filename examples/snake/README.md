@@ -13,6 +13,32 @@ tests/run.sh                 # black-box suite (--file snake.py for the port)
 pdflatex SPEC.tex            # rebuild SPEC.pdf
 ```
 
+## How to play
+
+The first run takes a few seconds while Bend compiles the game; then
+the terminal switches to raw mode and the board appears:
+
+```
+....................
+....................
+.........@oo........
+...............*....
+Score: 0
+```
+
+- **Arrow keys** steer. The snake keeps moving on its own, one cell
+  every ~200 ms; a key pressed against the current direction (a 180
+  turn) is ignored.
+- **`@`** is your head, **`o`** your body, **`*`** the food. Eating
+  grows you by one segment and scores a point.
+- The board **wraps around** at the edges: leave on the right, re-enter
+  on the left.
+- Running into yourself ends the game (`Game over! Score: N`).
+- **`q`** or **Ctrl-C** quits at any time. The terminal is restored on
+  exit either way; if it ever is not, type `stty sane`.
+
+`python3 snake.py` plays the same game in Python, without the laws.
+
 ## Files
 
 | File | What |
