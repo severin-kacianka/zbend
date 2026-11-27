@@ -31,9 +31,29 @@ git clone git@github.com:severin-kacianka/zbend.git && cd zbend
 bend snake.bend
 ```
 
-Arrow keys steer, `q` or Ctrl-C quits. You are a `@`, your body is `o`,
-food is `*`. The board wraps around at the edges; running into yourself
-ends the game.
+The first run takes a few seconds while Bend compiles the game; then
+the terminal switches to raw mode and the board appears:
+
+```
+....................
+....................
+.........@oo........
+...............*....
+Score: 0
+```
+
+- **Arrow keys** steer. The snake keeps moving on its own, one cell
+  every ~200 ms; a key pressed against the current direction (a 180
+  turn) is ignored.
+- **`@`** is your head, **`o`** your body, **`*`** the food. Eating
+  grows you by one segment and scores a point.
+- The board **wraps around** at the edges: leave on the right, re-enter
+  on the left.
+- Running into yourself ends the game (`Game over! Score: N`).
+- **`q`** or **Ctrl-C** quits at any time. The terminal is restored on
+  exit either way; if it ever is not, type `stty sane`.
+
+`python3 snake.py` plays the same game in Python, without the laws.
 
 ### 3. Check the proofs
 
@@ -175,7 +195,8 @@ and trusted only through the gate.
 | `PROOF.bend` | the proofs, plus a small toolkit (`Bool.and_true`, `Bool.not_false`, reflexivity lemmas) |
 | `snake_core.bend` | the game logic as pure functions — every Z operation is one of them |
 | `snake.bend` | the IO shell: rendering, raw terminal mode via `stty`, key reading, the random food draw, and the run-time guards (`# guard:` tags) |
-| `scripts/zbend-check`, `scripts/zbend-mapping` | the gate and the mapping generator |
+| `scripts/zbend-check`, `scripts/zbend-mapping`, `scripts/zbend-init` | the gate, the mapping generator, and the new-project setup |
+| `zbend.conf` | the file names the scripts read (`spec`, `oracles`, `laws`, `proof`, `core`, `shell`, `tests`) |
 | `mutants/*.sed` | deliberate one-line bugs; each must make a proof fail |
 | `tests/` | tmux-driven black-box suite: launches a game file in a real pty, sends keystrokes, inspects the screen; `tests/run.sh --file PATH` works for any `.bend` or `.py` implementation |
 | `snake_buggy.bend`, `LAWS_buggy.bend`, `PROOF_buggy.bend` | frozen copy of the pre-Z single-file game with one bug, for the demo in Getting started |
@@ -223,6 +244,42 @@ tests/run.sh                     # black-box suite (--file snake.py for the port
 pdflatex SPEC.tex                # rebuild SPEC.pdf
 python3 snake.py                 # play the Python port
 ```
+
+## Starting your own project
+
+From an empty directory, with this repo cloned somewhere (say `~/zbend`):
+
+```sh
+mkdir myproject && cd myproject
+~/zbend/scripts/zbend-init . --name myproject
+```
+
+That initialises git, copies the toolkit (`scripts/`, the `zbend` skill,
+`czt.sty`, `AGENTS.md`), writes `zbend.conf` (the file names the scripts
+use: here the core will be `myproject_core.bend` and the IO shell
+`myproject.bend`), and drops a tiny `SPEC.tex` skeleton. Replace the
+skeleton with your own Z, then:
+
+```sh
+czt zedtypecheck SPEC.tex        # read the output
+scripts/zbend-mapping            # MAPPING.md: every id at tier doc, nothing derived yet
+claude                           # then type: /zbend
+```
+
+The `/zbend` skill reads `zbend.conf` and `SPEC.tex`, fills spec gaps as
+`%% generated`, and writes `ORACLES.bend`, the core and shell, `LAWS.bend`,
+`PROOF.bend`, guards, tests and mutants, iterating on
+`scripts/zbend-check --no-tests` until it passes everything but the lock.
+Then you review `MAPPING.md` and `ORACLES.bend` and sign off:
+
+```sh
+scripts/zbend-check --lock       # freezes the pinned items in SPEC.lock
+scripts/zbend-check              # the full gate
+```
+
+`tests/run.sh` is yours to write (the gate skips step 6 when it is absent);
+snake's tmux-driven suite in this repo is one example of a black-box
+harness.
 
 ## Writing Z for this method
 

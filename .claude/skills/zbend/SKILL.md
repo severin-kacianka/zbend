@@ -7,7 +7,12 @@ description: Derive Bend oracles, laws, proofs, guards and the MAPPING.md from a
 
 The human reads and writes `SPEC.tex` (Z, CZT LaTeX markup), `MAPPING.md`,
 `ORACLES.bend` and `LAWS.bend`. Everything else in Bend is derived and gated.
-Read `README.md` section "Z-driven laws" first, then `bend guide` once.
+Start by reading `zbend.conf` for the file names of this project, then
+`bend guide` once. In a fresh project (no `ORACLES.bend`/`LAWS.bend` yet)
+create them from scratch following the table below; the toolkit lemmas
+named in step 6 then have to be written too (copy them from the zbend
+repo's `PROOF.bend`: `Bool.disc`, `Bool.false_is_not_true`, `Bool.and_true`,
+`Bool.not_false`, `Nat.cmp.refl`, `Nat.is_eq.refl`).
 
 ## Files and their roles
 
@@ -17,12 +22,13 @@ Read `README.md` section "Z-driven laws" first, then `bend guide` once.
 | `ORACLES.bend` | LLM, human reviews | one `def <Id>(..) -> Bool` per id, Z line quoted above it, Base combinators only, no IO, one Z clause per conjunct in Z order |
 | `LAWS.bend` | LLM, human reviews | one law per enforced id, preceded by `# spec: <Id>, ...` and optionally `# tier: bounded` |
 | `PROOF.bend` | LLM | proofs; never `?TODO`, never `@unsafe` |
-| `snake_core.bend` | LLM | pure core: every Z operation is a pure function `State -> ... -> State/Step` |
-| `snake.bend` | LLM | IO shell + run-time guards, each guard def preceded by `# guard: <Id>, ...` |
+| `<core>` (`core=` in `zbend.conf`, e.g. `snake_core.bend`) | LLM | pure core: every Z operation is a pure function `State -> ... -> State/Step` |
+| `<shell>` (`shell=` in `zbend.conf`, e.g. `snake.bend`) | LLM | IO shell + run-time guards, each guard def preceded by `# guard: <Id>, ...` |
 | `tests/*.sh` | LLM | black-box tests, header line `# spec: <Id>, ...` |
 | `mutants/*.sed` | LLM | one deliberate bug each (`# file:` header); the gate requires each to make a proof fail |
 | `MAPPING.md` | `scripts/zbend-mapping` | generated; one row per id with its tier |
 | `SPEC.lock` | `scripts/zbend-check --lock` | fingerprints of pinned Z lines + their laws; only the human refreshes it |
+| `zbend.conf` | `scripts/zbend-init` | file names the scripts read (`spec`, `oracles`, `laws`, `proof`, `core`, `shell`, `tests`) |
 
 ## Procedure
 
@@ -82,4 +88,5 @@ Read `README.md` section "Z-driven laws" first, then `bend guide` once.
   or guard.
 - `bend PROOF.bend --verdict` currently fails with "out of fuel" (kernel
   mismatch reported by Bend itself); the gate uses `--check-only`.
-- Laws cannot talk about `IO`; `Quit` and the food draw stay at tier test.
+- Laws cannot talk about `IO`; anything that reads input, draws randomness
+  or prints stays at tier test (in snake: `Quit` and the food draw).

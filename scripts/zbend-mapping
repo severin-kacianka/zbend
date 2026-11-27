@@ -5,17 +5,27 @@ Sources, all plain comments so no tool depends on another's output format:
   SPEC.tex       %% id: <Id>  (+ %% pinned / %% generated) before a Z line
   ORACLES.bend   def <Id>(          the oracle for the id
   LAWS.bend      # spec: <Id>, ...  (+ # tier: bounded) before a law
-  snake.bend     # guard: <Id>, ... before a run-time guard def
+  <shell>.bend   # guard: <Id>, ... before a run-time guard def
   tests/*.sh     # spec: <Id>, ...  in a black-box test
+File names come from zbend.conf (spec=, oracles=, laws=, shell=, tests=).
+Run from the project root.
 
 Tier = best enforcement found: law > bounded > guard > test > doc.
 Usage: scripts/zbend-mapping [--check]   (--check: exit 1 if MAPPING.md is stale)
 """
 import re, sys, glob, os
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-os.chdir(ROOT)
-SPEC, ORACLES, LAWS, SHELL = "SPEC.tex", "ORACLES.bend", "LAWS.bend", "snake.bend"
+os.chdir(os.getcwd())
+CONF = {"spec": "SPEC.tex", "oracles": "ORACLES.bend", "laws": "LAWS.bend",
+        "shell": "main.bend", "tests": "tests"}
+if os.path.exists("zbend.conf"):
+    for line in open("zbend.conf"):
+        line = line.split("#", 1)[0].strip()
+        if "=" in line:
+            k, v = line.split("=", 1)
+            CONF[k.strip()] = v.strip()
+SPEC, ORACLES, LAWS, SHELL = CONF["spec"], CONF["oracles"], CONF["laws"], CONF["shell"]
+TESTS = CONF["tests"]
 RANK = {"law": 0, "bounded": 1, "guard": 2, "test": 3, "doc": 4}
 
 
@@ -81,11 +91,13 @@ def tagged(path, tag, head):
 
 def main():
     ids = spec_ids()
-    oracles = oracle_lines()
-    laws = tagged(LAWS, "spec", r"law (\S+):")
-    guards = tagged(SHELL, "guard", r"def (\S+)\(")
+    oracles = oracle_lines() if os.path.exists(ORACLES) else {}
+    laws = {}
+    if os.path.exists(LAWS):
+        laws = tagged(LAWS, "spec", r"law (\S+):")
+    guards = tagged(SHELL, "guard", r"def (\S+)\(") if os.path.exists(SHELL) else {}
     tests = {}
-    for t in sorted(glob.glob("tests/test_*.sh")):
+    for t in sorted(glob.glob(TESTS + "/test_*.sh")):
         for k, v in tagged(t, "spec", r"(\S+)").items():
             tests.setdefault(k, []).extend((os.path.basename(t), t, None) for _ in v[:1])
 
@@ -115,7 +127,7 @@ def main():
            "`SPEC.tex`. The human check is: does the oracle say what the Z line says?",
            "", "Tiers, best first: **law** (proven in PROOF.bend), **bounded** (law over an",
            "enumerated finite domain, computed by the checker), **guard** (checked at run",
-           "time by snake.bend, a violation ends the game), **test** (black-box test only),",
+           "time by " + SHELL + ", a violation stops the program), **test** (black-box test only),",
            "**doc** (not enforced — a visible gap).", "",
            "Summary: " + ", ".join("%d %s" % (counts.get(t, 0), t) for t in RANK), "",
            "| id | marker | Z (SPEC.tex) | oracle | tier | enforced by |",

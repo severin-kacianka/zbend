@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# Set up a new zbend project in DIR (default: the current directory):
+# copies the toolkit from this repo, writes zbend.conf, and drops a
+# SPEC.tex skeleton if there is none. Existing files are never overwritten.
+#
+# Usage: scripts/zbend-init [DIR] [--name NAME]
+#   NAME  base name of the Bend program (default: the directory name);
+#         the core becomes NAME_core.bend and the IO shell NAME.bend
+set -uo pipefail
+src="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+dir="."; name=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --name) name="$2"; shift 2 ;;
+    -*) echo "usage: $0 [DIR] [--name NAME]" >&2; exit 2 ;;
+    *) dir="$1"; shift ;;
+  esac
+done
+mkdir -p "$dir" && cd "$dir" || exit 1
+[ -n "$name" ] || name="$(basename "$(pwd)" | tr -c 'A-Za-z0-9_\n' '_')"
+
+put() {  # put SRC DST: copy unless DST exists
+  if [ -e "$2" ]; then echo "  keep   $2"; else mkdir -p "$(dirname "$2")"; cp "$1" "$2"; echo "  add    $2"; fi
+}
+
+echo "zbend-init in $(pwd) (name: $name)"
+[ -d .git ] || { git init -q && echo "  git    init"; }
+put "$src/scripts/zbend-check" scripts/zbend-check
+put "$src/scripts/zbend-mapping" scripts/zbend-mapping
+put "$src/scripts/zbend-init" scripts/zbend-init
+chmod +x scripts/zbend-check scripts/zbend-mapping scripts/zbend-init
+put "$src/.claude/skills/zbend/SKILL.md" .claude/skills/zbend/SKILL.md
+put "$src/czt.sty" czt.sty
+put "$src/AGENTS.md" AGENTS.md
+mkdir -p mutants tests
+[ -e mutants/.gitkeep ] || : > mutants/.gitkeep
+
+if [ -e zbend.conf ]; then
+  echo "  keep   zbend.conf"
+else
+  cat > zbend.conf <<EOF
+# zbend project configuration, read by scripts/zbend-check and scripts/zbend-mapping.
+spec    = SPEC.tex          # the Z specification (CZT LaTeX markup)
+oracles = ORACLES.bend      # one Bool oracle per Z id
+laws    = LAWS.bend         # laws tagged "# spec: <Id>, ..."
+proof   = PROOF.bend        # their proofs
+core    = ${name}_core.bend  # pure logic (informational: the skill reads it)
+shell   = ${name}.bend       # IO shell with "# guard:" tags
+tests   = tests             # directory with run.sh and test_*.sh
+EOF
+  echo "  add    zbend.conf"
+fi
+
+if [ -e SPEC.tex ]; then
+  echo "  keep   SPEC.tex"
+else
+  cat > SPEC.tex <<'EOF'
+\documentclass{article}
+\usepackage{czt}
+
+%% zbend markers (LaTeX comments, invisible to CZT and to the PDF):
+%%   %% id: <Name>   names the predicate on the next line (one row in MAPPING.md)
+%%   %% pinned       a human contract: its text and its law are locked
+%%   %% generated    added by the LLM, awaiting human review
+
+\begin{document}
+
+\title{Z Specification}
+\date{}
+\maketitle
+
+\section{State}
+
+\begin{schema}{State}
+  count : \nat
+\where
+%% id: State.inv.bounded
+%% pinned
+  count \leq 10
+\end{schema}
+
+\begin{schema}{Init}
+  State~'
+\where
+  count' = 0
+\end{schema}
+
+\section{Operations}
+
+\begin{schema}{Increment}
+  \Delta State
+\where
+  count < 10 \\
+%% id: Increment.post
+%% pinned
+  count' = count + 1
+\end{schema}
+
+\section{Conjectures}
+
+%% id: Init.inv
+%% generated
+\begin{zed}
+  \vdash? \exists State~' @ Init
+\end{zed}
+
+\end{document}
+EOF
+  echo "  add    SPEC.tex (skeleton: replace it with yours)"
+fi
+
+cat <<EOF
+
+Next:
+  1. put your Z in SPEC.tex (one predicate per line, %% id: + %% pinned above it)
+  2. czt zedtypecheck SPEC.tex          # read the output; the exit code lies
+  3. scripts/zbend-mapping              # MAPPING.md: every id at tier doc for now
+  4. in Claude Code: /zbend             # derives oracles, code, laws, proofs, guards
+  5. scripts/zbend-check --no-tests     # then review MAPPING.md and ORACLES.bend
+  6. scripts/zbend-check --lock         # your sign-off on the pinned items
+EOF
