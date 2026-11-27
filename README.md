@@ -1,175 +1,239 @@
-# bend
+# zbend — a Snake game specified in Z, proven in Bend
 
-A repo for exploring the [Bend](https://bend-lang.com) programming
-language — Lean-like formal proofs, C-like speed, CUDA-like
-parallelism. The vehicle for exploring it is a terminal-playable Nokia-
-style Snake game, built up alongside a few of Bend's formal proof
-("law") features, plus a Python port for comparison.
+This repo is an experiment in combining two things:
 
-## What's here
+- **Z notation**, the classic mathematical specification language, as the
+  layer humans read and write;
+- **[Bend](https://bend-lang.com)**, a new programming language whose
+  type checker is also a proof checker (Lean-like proofs, C-like speed),
+  as the layer where the specification is *enforced*.
 
-- **`snake_core.bend`** / **`snake.bend`** — the game itself. 20x20 grid,
-  arrow-key steering, edge wraparound, growing on food, self-collision
-  game over. The core holds all game logic as pure functions; the shell
-  adds rendering, raw terminal mode (via `stty`, `q`/Ctrl-C to quit),
-  the random food draw and the run-time guards. Run `bend snake.bend`.
-- **`SPEC.tex`** / **`SPEC.pdf`** — the Z specification of the game
-  (CZT LaTeX markup), the human-facing layer of the Z-driven method
-  described below. `czt.sty` is the unmodified CZT style file so the
-  PDF builds from the repo alone.
-- **`ORACLES.bend`** / **`LAWS.bend`** / **`PROOF.bend`** /
-  **`MAPPING.md`** — one Bool oracle per Z predicate, the laws that pin
-  them, their proofs, and the generated table that says how each Z
-  predicate is enforced. The original laws are still here:
-  - turning can never point the snake straight back into itself
-    (no instant-reversal suicide)
-  - the "opposite direction" relation is symmetric and irreflexive
-  - a coordinate always equals itself (underlies collision/food checks)
-  - eating adds exactly one segment; moving alone changes nothing
-  plus, derived from the Z: steering's frame condition, "the game ends
-  exactly when the head hits the body", the Move/Eat postconditions,
-  invariant preservation, and the wraparound being reversible.
-- **`scripts/zbend-check`** / **`scripts/zbend-mapping`** /
-  **`mutants/`** / **`SPEC.lock`** — the gate, the mapping generator,
-  deliberate bugs each law must catch, and the lock on pinned items.
-- **`snake_buggy.bend`** / **`LAWS_buggy.bend`** / **`PROOF_buggy.bend`** —
-  a copy of the game with one deliberate bug (eating doesn't grow the
-  snake), used to demonstrate that `bend PROOF_buggy.bend` catches the
-  regression at check time even though the game still runs fine.
-- **`snake.py`** — an independent Python port of `snake.bend`, written
-  to be functionally equivalent and validated by the exact same test
-  suite (see below), with no laws/proofs (Python has no equivalent
-  toolchain for that).
-- **`snake_buggy.py`** — the same deliberate bug as `snake_buggy.bend`,
-  ported to Python, with no proof to catch it there either.
-- **`tests/`** — a tmux-driven black-box test suite: launches a game
-  file in a real pty, sends real keystrokes, inspects the rendered
-  terminal output. `tests/run.sh --file PATH` points it at any `.bend`
-  or `.py` file, not just the two above.
-- **`AGENTS.md`** — repo conventions for working with Bend here (run
-  `bend guide`, keep rules in `LAWS.bend`, gate commits on
-  `bend PROOF.bend`).
+The example is a terminal Snake game. A human writes what the game must
+do in Z (`SPEC.tex`); an AI assistant derives the Bend code, the formal
+laws, and their proofs; a gate script checks that every line of the Z
+is backed by a proof, a run-time check, or a test — and says which.
 
-## Requirements
+## Getting started
 
-- `bend` — tested against 2.0.40. Install: `curl -fsSL
-  https://bend-lang.com/install.sh | sh`
-- `czt` — the Community Z Tools typechecker, for `SPEC.tex`. `~/.czt/czt.jar`
-  (the 2016-04-09 1.6.0 nightly from SourceForge) plus a wrapper
-  `~/.local/bin/czt` running `java -jar "$HOME/.czt/czt.jar" "$@"`; needs a
-  JRE. Note its exit code is 0 even on errors: read the output.
-- `pdflatex` with `texlive-latex-recommended`, `texlive-fonts-recommended`
-  and `texlive-science` (for the `stmaryrd` symbols) — only to rebuild
-  `SPEC.pdf`.
-- `python3` (standard library only) — for `snake.py` and a couple of
-  test helpers.
-- `tmux` — for the test suite.
-- (Optional) a Lean 4 toolchain via `elan` — only needed for
-  `bend PROOF.bend --verdict`'s stronger kernel-checked pass; ordinary
-  `bend PROOF.bend` doesn't need it. As of Bend 2.0.40 `--verdict` stops
-  with "out of fuel" on this PROOF.bend and reports a known mismatch
-  between its checker and the formalized kernel, so the gate uses
-  `--check-only`.
+You need Linux or macOS, a terminal, and about 20 minutes.
 
-## Build / check
-
-Bend has no separate build step for a program this size — `bend
-<file>.bend` type-checks, termination-checks, and runs it in one go
-(compiling to JS/Bun under the hood by default). `--check-only` does
-the checking without running:
+### 1. Install Bend
 
 ```sh
-bend snake.bend --check-only     # type-check + termination-check the game
-bend PROOF.bend                  # check the formal proofs -> ALL PROOFS CHECK
-bend PROOF.bend --verdict        # stronger Lean-kernel-checked pass (needs elan/lean)
-python3 -m py_compile snake.py   # syntax-check the Python port
-czt zedtypecheck SPEC.tex        # typecheck the Z spec (read the output, not the exit code)
-scripts/zbend-check              # the whole gate, see "Z-driven laws" below
-pdflatex SPEC.tex                # rebuild SPEC.pdf
+curl -fsSL https://bend-lang.com/install.sh | sh
+bend version          # expect 2.0.40 or newer
 ```
 
-## Run
+### 2. Play the game
 
 ```sh
-bend snake.bend      # play the Bend version
-python3 snake.py      # play the Python version
+git clone <this repo> zbend && cd zbend
+bend snake.bend
 ```
 
-Arrow keys steer, `q` or Ctrl-C quits. The terminal is switched to raw
-mode while playing and restored on exit either way.
+Arrow keys steer, `q` or Ctrl-C quits. You are a `@`, your body is `o`,
+food is `*`. The board wraps around at the edges; running into yourself
+ends the game.
 
-## Test
+### 3. Check the proofs
 
 ```sh
-tests/run.sh                       # black-box suite against snake.bend
-tests/run.sh --file snake.py       # the same suite against snake.py
-tests/run.sh --file path/to.bend   # ...or any other .bend/.py file
-tests/run.sh quit                  # only run tests matching "quit"
+bend PROOF.bend
 ```
 
-`--file` accepts any `.bend` or `.py` file, not just the two shipped
-here — the suite only ever talks to it through a real pty (keystrokes
-in, rendered text out), so it works against any implementation that
-speaks the same terminal protocol.
+prints `ALL PROOFS CHECK`. That one line means: every law in
+`LAWS.bend` — "turning can never reverse the snake", "eating grows the
+body by exactly one", "the game ends exactly when the head hits the
+body", and eleven more — has a machine-checked proof against the actual
+game code.
 
-## Z-driven laws
-
-The experiment on top of the game: a human writes (possibly partial) Z,
-an LLM derives the Bend, and a gate makes sure nothing in the Z is
-silently unenforced. Only four files are meant for human eyes:
-
-| File | Role |
-|---|---|
-| `SPEC.tex` | the Z. Every predicate line carries `%% id: <Id>` and either `%% pinned` (a human contract, locked) or `%% generated` (added by the LLM, awaiting review) |
-| `MAPPING.md` | generated: one row per id — Z line, oracle, enforcement tier, where |
-| `ORACLES.bend` | one small `Bool` function per id, quoting its Z line, Base combinators only. The trust boundary: if an oracle does not say what the Z says, nothing built on it counts |
-| `LAWS.bend` | the laws, each tagged `# spec: <Id>, ...` |
-
-Every id ends up on one tier, the first that works going down this
-ladder:
-
-1. **law** — proven in `PROOF.bend` (e.g. `Steer.post`, `Advance.post`,
-   `Advance.deadIffCrash`, invariant preservation);
-2. **bounded** — a law over an enumerated finite domain, computed by the
-   checker (`Step.reversible`: all 4 x 20 x 20 cases);
-3. **guard** — the oracle is checked at run time in `snake.bend`; a
-   violation ends the game naming the oracle (`Snake.inv.nodup`: body
-   never overlaps itself, which has no proof);
-4. **test** — a `tests/*.sh` tagged `# spec:` (`Quit`, which is IO);
-5. **doc** — not enforced, visible in the table, forbidden for pinned ids.
-
-Current state (`scripts/zbend-mapping` prints it): 23 ids — 19 law,
-1 bounded, 2 guard, 1 test, 0 doc.
-
-`scripts/zbend-check` is the gate: CZT typecheck, `MAPPING.md` current and
-no pinned id at `doc`, pinned Z lines and their laws unchanged against
-`SPEC.lock` (only a human refreshes it with `--lock`), `bend PROOF.bend`
-with no `?TODO`/`@unsafe`, every `mutants/*.sed` (a deliberate bug) still
-compiles but makes a proof fail, and `tests/run.sh`. `--no-tests` skips
-the slow tmux suite while iterating.
-
-The LLM-side procedure lives in `.claude/skills/zbend/SKILL.md`.
-
-What the prototype showed: Bend laws can take Z invariants and pre/post
-conditions as long as each becomes a computable `Bool` over the concrete
-state, which held for everything here except the nondeterministic food
-draw and quitting (IO). Proof effort was in frame conditions and
-reflexivity lemmas (Base has few), not in the game logic; the trick for
-code that branches on a computed `Bool` is a lemma over a `Bool`
-parameter plus an equation, instantiated with `{==}`.
-
-## The buggy-law demo
+### 4. See a proof catch a bug
 
 ```sh
 bend PROOF_buggy.bend --check-only
 ```
 
-prints `SOME PROOFS FAIL`, pointing at `Laws.Snake.grown_body.length` —
-the law that eating must grow the snake by exactly one segment.
-`snake_buggy.bend` still compiles and plays fine (score climbs, the
-snake just never gets longer); `tests/run.sh` against it would still
-pass, since none of the black-box tests check body length. Only the
-formal proof catches this particular regression. (`snake_buggy.bend` is
-a frozen copy of the pre-Z single-file game; the same bug is also
-`mutants/eat_does_not_grow.sed`, which the gate applies to the current
-core.)
+prints `SOME PROOFS FAIL` and points at `Laws.Snake.grown_body.length`.
+`snake_buggy.bend` is the game with one bug (eating doesn't grow the
+snake). It compiles and plays fine, and the black-box tests pass; only
+the proof notices.
+
+### 5. Read the specification
+
+Open `SPEC.pdf`. It is the Z specification of the game: the board, the
+state (`body`, `dir`, `pending`, `food`, `score`), what each operation
+(`Steer`, `Move`, `Eat`, `Crash`, `Quit`) may and must do, and a list of
+conjectures. Then open `MAPPING.md`: one row per predicate of the spec,
+saying how it is enforced in Bend. That table is the point of the repo.
+
+### 6. (Optional) Run the whole gate
+
+This needs two more tools: the Z typechecker CZT and `tmux` (see
+[Requirements](#requirements)).
+
+```sh
+scripts/zbend-check
+```
+
+ends with `GATE PASSED`.
+
+## What is done here
+
+### The problem
+
+Formal specifications are only useful if the code obeys them. The usual
+answers are either heavy (refinement calculi, hand-written proofs) or
+weak (specs as documentation). Bend offers a third option: laws are
+first-class and the checker proves them, so a spec *can* be enforced.
+But Bend source is not meant to be read by humans, and Z is not
+executable. This repo bridges the two.
+
+### The method in one picture
+
+```
+ SPEC.tex (Z, human)            ORACLES.bend (one Bool per Z line)
+   %% id: Eat.post.score   -->   def Eat.post.score(score, score2) -> Bool:
+   score' = score + 1              Nat.is_eq(score2, 1n + score)
+                                        |
+                                        v
+                                 LAWS.bend  (law Advance.post: ... == True)
+                                 PROOF.bend (the proof, checked by `bend`)
+                                        |
+                                        v
+                                 MAPPING.md
+                                 | Eat.post.score | pinned | law | Advance.post |
+```
+
+1. **Every predicate line in the Z gets an id** (`%% id: <Name>`, a
+   LaTeX comment, invisible to the typechecker and the PDF) and a
+   marker: `%% pinned` means "this is my contract, lock it";
+   `%% generated` means "the AI added this, review it".
+2. **Every id gets an oracle**: a tiny Bend function returning `Bool`
+   that says the same thing as the Z line, using only standard
+   combinators. The oracle is the trust boundary — it is the one piece
+   of Bend a human is expected to read, side by side with its Z line.
+3. **Every id gets an enforcement tier**, the first that works:
+
+   | Tier | Meaning | Example here |
+   |---|---|---|
+   | **law** | proven in `PROOF.bend` | steering changes nothing but `pending`; the game ends iff the head hits the body |
+   | **bounded** | a law over a finite domain, computed by the checker | stepping back the way you came returns to the same cell (all 4 x 20 x 20 cases) |
+   | **guard** | checked at run time; a violation ends the game naming the oracle | the body never overlaps itself (no proof found) |
+   | **test** | covered by a black-box test only | quitting (it is IO; laws cannot reach it) |
+   | **doc** | not enforced — a visible gap, forbidden for pinned ids | none at the moment |
+
+4. **`MAPPING.md` is generated** from the comments in the files and lists
+   every id with its tier. Current state: 23 ids — 19 law, 1 bounded,
+   2 guard, 1 test, 0 doc.
+5. **`scripts/zbend-check` is the gate.** It fails if the Z does not
+   typecheck, if the mapping is stale, if a pinned id is unenforced, if
+   a pinned Z line or a law citing it changed since the human last ran
+   `--lock`, if a proof fails or cheats (`?TODO`, `@unsafe`), if a
+   deliberate bug in `mutants/` is *not* caught by a law, or if a test
+   fails.
+
+### Who does what
+
+| Step | Human | AI (`.claude/skills/zbend/SKILL.md`) | Gate |
+|---|---|---|---|
+| write the spec, possibly partial | `SPEC.tex`, mark `%% pinned` | — | `czt zedtypecheck` |
+| fill the gaps | — | adds `%% generated` items | — |
+| derive | — | oracles, code, laws, proofs, guards, tests, mutants | `bend PROOF.bend`, mutants |
+| review | `MAPPING.md`, `ORACLES.bend`, generated items | — | mapping current, no pinned `doc` |
+| sign off | `scripts/zbend-check --lock` | — | `SPEC.lock` |
+
+The human creates exactly one file, `SPEC.tex`, and reads three
+(`MAPPING.md`, `ORACLES.bend`, `LAWS.bend`). Everything else is derived
+and trusted only through the gate.
+
+### What the prototype showed
+
+- Z invariants and pre/postconditions over concrete state (sequences,
+  enumerations, small ranges) all became oracles and, here, mostly laws.
+  Nondeterminism (the random food draw) and IO (quitting) cannot: they
+  are visible as `test` tier.
+- Proof effort went into frame conditions and reflexivity lemmas (Bend's
+  Base library has few), not into game logic.
+- Code shape matters for provability: a branch on a computed `Bool` has
+  to be a helper taking that `Bool` as a parameter, or the proof cannot
+  split on it. The spec drove two refactorings: keys decode to
+  `Maybe<Dir>` (Z's `keyDir` is a partial function), and the pure step
+  returns `Alive | Ate | Dead` so the food draw stays in IO.
+- Mutants matter: a law that no plausible bug can break proves nothing.
+  Each `mutants/*.sed` is a one-line bug that the gate requires to fail
+  a proof.
+
+## Files
+
+| File | What |
+|---|---|
+| `SPEC.tex`, `SPEC.pdf` | the Z specification (CZT LaTeX markup) and its rendering; `czt.sty` is the unmodified CZT style file so the PDF builds from the repo alone |
+| `SPEC.lock` | fingerprints of the pinned Z lines and their laws; refreshed only by a human via `scripts/zbend-check --lock` |
+| `MAPPING.md` | generated by `scripts/zbend-mapping`: one row per Z id with its tier |
+| `ORACLES.bend` | one `Bool` oracle per Z id, quoting its Z line |
+| `LAWS.bend` | the laws, each tagged `# spec: <Id>, ...`; the original six (no reversal, `opposite` symmetric and irreflexive, coordinate equality reflexive, eating grows by one, moving keeps length) plus eight derived from the Z |
+| `PROOF.bend` | the proofs, plus a small toolkit (`Bool.and_true`, `Bool.not_false`, reflexivity lemmas) |
+| `snake_core.bend` | the game logic as pure functions — every Z operation is one of them |
+| `snake.bend` | the IO shell: rendering, raw terminal mode via `stty`, key reading, the random food draw, and the run-time guards (`# guard:` tags) |
+| `scripts/zbend-check`, `scripts/zbend-mapping` | the gate and the mapping generator |
+| `mutants/*.sed` | deliberate one-line bugs; each must make a proof fail |
+| `tests/` | tmux-driven black-box suite: launches a game file in a real pty, sends keystrokes, inspects the screen; `tests/run.sh --file PATH` works for any `.bend` or `.py` implementation |
+| `snake_buggy.bend`, `LAWS_buggy.bend`, `PROOF_buggy.bend` | frozen copy of the pre-Z single-file game with one bug, for the demo in Getting started |
+| `snake.py`, `snake_buggy.py` | an independent Python port, validated by the same test suite; Python has no equivalent of laws |
+| `.claude/skills/zbend/SKILL.md` | the AI-side procedure for deriving Bend from `SPEC.tex` |
+| `AGENTS.md` | repo conventions for AI assistants (run `bend guide`, keep rules in `LAWS.bend`, run `bend PROOF.bend` before committing) |
+
+## Requirements
+
+- `bend` — tested against 2.0.40. Install: `curl -fsSL
+  https://bend-lang.com/install.sh | sh`
+- `czt` — the Community Z Tools typechecker, for `SPEC.tex` and the gate.
+  Download `czt.jar` (the 2016-04-09 1.6.0 nightly from SourceForge) to
+  `~/.czt/czt.jar`, install a JRE, and create a wrapper:
+  ```sh
+  printf '#!/bin/sh\nexec java -jar "$HOME/.czt/czt.jar" "$@"\n' > ~/.local/bin/czt
+  chmod +x ~/.local/bin/czt
+  czt zedtypecheck SPEC.tex
+  ```
+  Its exit code is 0 even on errors: read the output.
+- `tmux` — for the test suite and the gate.
+- `python3` (standard library only) — for `scripts/zbend-mapping`,
+  `snake.py` and two test helpers.
+- `pdflatex` with `texlive-latex-recommended`, `texlive-fonts-recommended`
+  and `texlive-science` (for the `stmaryrd` symbols) — only to rebuild
+  `SPEC.pdf`.
+- (Optional) a Lean 4 toolchain via `elan` for `bend PROOF.bend
+  --verdict`, the kernel-checked pass. As of Bend 2.0.40 it stops with
+  "out of fuel" on this `PROOF.bend` and reports a known mismatch
+  between its checker and the formalized kernel, so the gate uses
+  `--check-only`.
+
+## Commands
+
+```sh
+bend snake.bend                  # play
+bend snake.bend --check-only     # type-check + termination-check the game
+bend PROOF.bend                  # check the proofs -> ALL PROOFS CHECK
+bend PROOF_buggy.bend            # the demo -> SOME PROOFS FAIL
+czt zedtypecheck SPEC.tex        # typecheck the Z (read the output)
+scripts/zbend-mapping            # regenerate MAPPING.md
+scripts/zbend-check              # the whole gate (--no-tests to skip tmux)
+scripts/zbend-check --lock       # human sign-off: refresh SPEC.lock
+tests/run.sh                     # black-box suite (--file snake.py for the port)
+pdflatex SPEC.tex                # rebuild SPEC.pdf
+python3 snake.py                 # play the Python port
+```
+
+## Writing Z for this method
+
+- One predicate per line, ending in `\\`, with `%% id: <Name>` and
+  `%% pinned` or `%% generated` directly above it. For a conjecture, put
+  the id above `\begin{zed}`.
+- Quantify over schema components and concrete state. A `\forall` over
+  an infinite type, an `\exists`, or a nondeterministic postcondition
+  will not get an oracle and lands on `test` or `doc` — the mapping
+  says so.
+- A pinned id at tier `doc` fails the gate: pin what can be enforced, or
+  accept `guard`/`test` for it.
+- Never edit pinned lines or the laws citing them without re-running
+  `--lock`; the gate will refuse otherwise. That refusal is the feature.
