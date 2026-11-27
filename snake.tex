@@ -1,0 +1,258 @@
+\documentclass{article}
+\usepackage{czt}
+
+\begin{document}
+
+\title{Z Specification of \texttt{snake.bend}}
+\date{}
+\maketitle
+
+This specification covers the pure game logic of \texttt{snake.bend}:
+geometry, steering, movement, eating, and self-collision. Rendering, raw
+terminal mode, and key decoding are out of scope; decoded keys enter as
+the input \texttt{key?}. Check it with \texttt{czt zedtypecheck snake.tex}.
+
+\section{Geometry}
+
+The board is a $20 \times 20$ grid with wraparound at all edges.
+
+\begin{zed}
+  N == 20 \\
+  GRID == 0 \upto N - 1 \\
+  COORD == GRID \cross GRID
+\end{zed}
+
+\begin{zed}
+  DIR ::= up | down | left | right
+\end{zed}
+
+Two directions are opposite when they point straight back at each other
+(\texttt{Dir.is\_opposite}).
+
+\begin{axdef}
+  opposite : DIR \rel DIR
+\where
+  opposite = \{ up \mapsto down, down \mapsto up, left \mapsto right, right \mapsto left \}
+\end{axdef}
+
+One step in a direction moves the coordinate by one cell, wrapping
+around the board edges (\texttt{Dir.step}); $y$ grows downwards.
+
+\begin{axdef}
+  step : DIR \cross COORD \fun COORD
+\where
+  \forall x, y : GRID @ \\
+  \t1 step(up, (x, y)) = (x, (y + N - 1) \mod N) \land \\
+  \t1 step(down, (x, y)) = (x, (y + 1) \mod N) \land \\
+  \t1 step(left, (x, y)) = ((x + N - 1) \mod N, y) \land \\
+  \t1 step(right, (x, y)) = ((x + 1) \mod N, y)
+\end{axdef}
+
+A requested turn is ignored when it points opposite to the current
+direction (\texttt{Snake.turn}).
+
+\begin{axdef}
+  turn : DIR \cross DIR \fun DIR
+\where
+  \forall p, d : DIR @ \\
+  \t1 ((p, d) \in opposite \implies turn(p, d) = d) \land \\
+  \t1 ((p, d) \notin opposite \implies turn(p, d) = p)
+\end{axdef}
+
+\section{Keys}
+
+Decoded keys (\texttt{Reader.next\_key}); $none$ stands for ``no key
+within the tick'' and for every unrecognised key.
+
+\begin{zed}
+  KEY ::= none | kUp | kDown | kLeft | kRight | kQuit
+\end{zed}
+
+\begin{axdef}
+  keyDir : KEY \pfun DIR
+\where
+  keyDir = \{ kUp \mapsto up, kDown \mapsto down, kLeft \mapsto left, kRight \mapsto right \}
+\end{axdef}
+
+\section{Game State}
+
+\begin{zed}
+  STATUS ::= playing | gameOver | quit
+\end{zed}
+
+The snake body lists its cells head first. $dir$ is the direction of the
+last move, $pending$ the direction of the next move. The invariants are
+not checked by the code but hold in every reachable state: the body
+never overlaps itself, the pending direction never reverses the snake,
+and the score counts exactly the segments grown beyond the initial three.
+
+\begin{schema}{Snake}
+  body : \iseq COORD \\
+  dir, pending : DIR \\
+  food : COORD \\
+  score : \nat \\
+  status : STATUS
+\where
+  body \neq \langle \rangle \\
+  (pending, dir) \notin opposite \\
+  score = \# body - 3
+\end{schema}
+
+\begin{schema}{InitSnake}
+  Snake~'
+\where
+  body' = \langle (10, 10), (9, 10), (8, 10) \rangle \\
+  dir' = right \\
+  pending' = right \\
+  food' = (15, 10) \\
+  score' = 0 \\
+  status' = playing
+\end{schema}
+
+\section{Operations}
+
+\subsection{Steering}
+
+A direction key requests a turn, filtered through $turn$
+(\texttt{Snake.on\_key}); any other non-quit key leaves the state
+unchanged.
+
+\begin{schema}{Steer}
+  \Delta Snake \\
+  key? : KEY
+\where
+  status = playing \\
+  key? \neq kQuit \\
+  (key? \in \dom keyDir \implies pending' = turn(keyDir~key?, dir)) \\
+  (key? \notin \dom keyDir \implies pending' = pending) \\
+  body' = body \\
+  dir' = dir \\
+  food' = food \\
+  score' = score \\
+  status' = status
+\end{schema}
+
+\subsection{Advancing}
+
+Every tick the head moves one step in the pending direction
+(\texttt{Snake.advance}).
+
+\begin{schema}{AdvanceCommon}
+  \Delta Snake \\
+  newHead : COORD
+\where
+  status = playing \\
+  newHead = step(pending, head~body)
+\end{schema}
+
+Landing on any body cell ends the game. This includes the current tail
+cell, even though the tail would move away in the same tick.
+
+\begin{schema}{Crash}
+  AdvanceCommon
+\where
+  newHead \in \ran body \\
+  status' = gameOver \\
+  body' = body \\
+  dir' = dir \\
+  pending' = pending \\
+  food' = food \\
+  score' = score
+\end{schema}
+
+Moving onto a free, non-food cell keeps the length: the head is
+prepended and the tail cell dropped (\texttt{Snake.moved\_body}).
+
+\begin{schema}{Move}
+  AdvanceCommon
+\where
+  newHead \notin \ran body \\
+  newHead \neq food \\
+  body' = \langle newHead \rangle \cat front~body \\
+  dir' = pending \\
+  pending' = pending \\
+  food' = food \\
+  score' = score \\
+  status' = playing
+\end{schema}
+
+Moving onto the food grows the snake by one segment
+(\texttt{Snake.grown\_body}) and scores a point. New food is drawn at
+random; \texttt{Snake.spawn\_food} retries up to eight times while the
+draw hits the body, then accepts the ninth draw unconditionally, so the
+new food is not guaranteed to be off the body.
+
+\begin{schema}{Eat}
+  AdvanceCommon
+\where
+  newHead \notin \ran body \\
+  newHead = food \\
+  body' = \langle newHead \rangle \cat body \\
+  dir' = pending \\
+  pending' = pending \\
+  score' = score + 1 \\
+  status' = playing
+\end{schema}
+
+\begin{zed}
+  Advance == (Crash \lor Move \lor Eat) \hide (newHead)
+\end{zed}
+
+\subsection{Quitting}
+
+The quit key ($q$ or Ctrl-C) stops the game before any movement
+(\texttt{GameLoop.step}).
+
+\begin{schema}{Quit}
+  \Delta Snake \\
+  key? : KEY
+\where
+  status = playing \\
+  key? = kQuit \\
+  status' = quit \\
+  body' = body \\
+  dir' = dir \\
+  pending' = pending \\
+  food' = food \\
+  score' = score
+\end{schema}
+
+\subsection{Tick}
+
+One game tick reads at most one key, then steers and advances, or quits
+(\texttt{GameLoop.on\_key}).
+
+\begin{zed}
+  Tick == Quit \lor (Steer \semi Advance)
+\end{zed}
+
+\section{Laws}
+
+The laws of \texttt{LAWS.bend}, stated as conjectures.
+
+No turn ever reverses the snake (\texttt{Snake.turn.no\_reversal}):
+
+\begin{zed}
+  \vdash? \forall p, d : DIR @ (turn(p, d), d) \notin opposite
+\end{zed}
+
+$opposite$ is symmetric and irreflexive (\texttt{Dir.is\_opposite.sym},
+\texttt{Dir.is\_opposite.irrefl}):
+
+\begin{zed}
+  \vdash? opposite \inv = opposite \land opposite \cap \id DIR = \emptyset
+\end{zed}
+
+Eating grows the body by exactly one segment
+(\texttt{Snake.grown\_body.length}), moving keeps its length
+(\texttt{Snake.moved\_body.length}):
+
+\begin{zed}
+  \vdash? \forall Eat @ \# body' = \# body + 1
+\end{zed}
+
+\begin{zed}
+  \vdash? \forall Move @ \# body' = \# body
+\end{zed}
+
+\end{document}
