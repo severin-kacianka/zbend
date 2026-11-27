@@ -9,6 +9,7 @@ bend snake.bend              # play: arrow keys, q or Ctrl-C quits
 bend PROOF.bend              # ALL PROOFS CHECK
 bend PROOF_buggy.bend        # SOME PROOFS FAIL (the demo)
 scripts/zbend-check          # the whole gate (--no-tests to skip tmux)
+scripts/zbend-clean          # remove every derived file, keep SPEC.*; then /zbend re-creates them
 tests/run.sh                 # black-box suite (--file snake.py for the port)
 pdflatex SPEC.tex            # rebuild SPEC.pdf
 ```

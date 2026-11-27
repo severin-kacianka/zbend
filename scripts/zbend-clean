@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Remove everything derived from SPEC.tex so /zbend can re-create it from
+# scratch: the oracles, laws, proof, core and shell named in zbend.conf,
+# MAPPING.md, the mutants, Bend build output. Kept: SPEC.tex, SPEC.pdf,
+# SPEC.lock (the gate then fails at its lock step until a human reviews
+# the new laws and re-locks: that is the review), README.md, zbend.conf,
+# scripts/, .claude/, czt.sty, AGENTS.md, and anything zbend.conf does
+# not name.
+#
+# Usage: scripts/zbend-clean [-n|--dry-run] [--tests]
+#   -n, --dry-run  list what would be removed, remove nothing
+#   --tests        also remove tests/test_*.sh (run.sh, lib.sh and helpers stay)
+set -uo pipefail
+[ -f zbend.conf ] || { echo "no zbend.conf here: run from the project root" >&2; exit 2; }
+conf() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([^#]*\).*/\1/p" zbend.conf | sed 's/[[:space:]]*$//' | head -1; }
+
+dry=0; tests=0
+for a in "$@"; do
+  case "$a" in
+    -n|--dry-run) dry=1 ;;
+    --tests) tests=1 ;;
+    *) echo "usage: $0 [-n|--dry-run] [--tests]" >&2; exit 2 ;;
+  esac
+done
+
+TESTS=$(conf tests); TESTS=${TESTS:-tests}
+targets=()
+for key in oracles laws proof core shell; do
+  f=$(conf "$key")
+  [ -n "$f" ] && [ -e "$f" ] && [ ! -L "$f" ] && targets+=("$f")
+  [ -n "$f" ] && [ -e "${f%.bend}.gpu" ] && targets+=("${f%.bend}.gpu")
+done
+[ -e MAPPING.md ] && targets+=(MAPPING.md)
+for m in mutants/*.sed; do [ -e "$m" ] && targets+=("$m"); done
+[ -d __pycache__ ] && targets+=(__pycache__)
+if [ "$tests" = 1 ]; then
+  for t in "$TESTS"/test_*.sh; do [ -e "$t" ] && targets+=("$t"); done
+fi
+
+if [ "${#targets[@]}" = 0 ]; then
+  echo "nothing to remove"
+  exit 0
+fi
+for t in "${targets[@]}"; do
+  if [ "$dry" = 1 ]; then
+    printf '  would rm  %s\n' "$t"
+  else
+    rm -rf -- "$t" && printf '  rm  %s\n' "$t"
+  fi
+done
+[ "$dry" = 1 ] && exit 0
+
+cat <<EOF
+
+Kept: $(conf spec) SPEC.pdf SPEC.lock zbend.conf scripts/ and everything zbend.conf does not name.
+Next:
+  scripts/zbend-mapping              # MAPPING.md: every id back at tier doc
+  in Claude Code: /zbend             # re-derive oracles, code, laws, proofs, guards, mutants
+  scripts/zbend-check --no-tests     # expect the SPEC.lock step to fail until you review and
+  scripts/zbend-check --lock         # re-lock the pinned items
+EOF

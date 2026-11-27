@@ -131,6 +131,25 @@ scripts/zbend-check              # the full gate
 `tests/run.sh` is yours to write (the gate skips that step when it is
 absent). To see what a finished project looks like, open the example.
 
+### Starting over
+
+Everything except the spec is derived, so it can be thrown away and
+re-created at any time — after a large change to `SPEC.tex`, to try a
+different AI, or just to check that the method is reproducible:
+
+```sh
+scripts/zbend-clean -n           # preview: the oracles, code, laws, proof, MAPPING.md, mutants
+scripts/zbend-clean              # delete them (--tests drops the test cases too)
+claude                           # /zbend re-derives everything from SPEC.tex
+```
+
+What survives a clean: `SPEC.tex`, `SPEC.pdf`, `SPEC.lock`, `README.md`,
+`zbend.conf`, the toolkit, and any file `zbend.conf` does not name.
+`SPEC.lock` is kept on purpose: it still fingerprints the *previous*
+laws, so after the re-derivation the gate stops at its lock step until
+you have reviewed the new `LAWS.bend` and `ORACLES.bend` and run
+`scripts/zbend-check --lock` again. That stop is the review.
+
 ## The example: snake
 
 `examples/snake/` is a complete zbend project: a terminal Snake game.
@@ -181,7 +200,7 @@ What building it showed:
 ## Toolkit layout
 
 ```
-scripts/     zbend-check (the gate), zbend-mapping, zbend-init
+scripts/     zbend-check (the gate), zbend-mapping, zbend-init, zbend-clean
 templates/   what zbend-init puts into a new project (czt.sty, AGENTS.md, SPEC.tex skeleton, zbend.conf)
 .claude/     the zbend skill: the AI-side procedure
 examples/    snake/ — a complete zbend project
@@ -196,6 +215,7 @@ czt zedtypecheck SPEC.tex        # typecheck the Z (read the output)
 scripts/zbend-mapping            # regenerate MAPPING.md
 scripts/zbend-check              # the whole gate (--no-tests to skip the test suite)
 scripts/zbend-check --lock       # human sign-off: refresh SPEC.lock
+scripts/zbend-clean              # remove every derived file, keep SPEC.*; -n previews, --tests drops tests too
 bend PROOF.bend                  # just the proofs -> ALL PROOFS CHECK
 pdflatex SPEC.tex                # rebuild SPEC.pdf
 ```

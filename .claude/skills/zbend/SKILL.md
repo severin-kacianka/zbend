@@ -74,7 +74,11 @@ repo's `examples/snake/PROOF.bend`: `Bool.disc`, `Bool.false_is_not_true`, `Bool
    `doc`; forbidden for pinned ids).
 8. **Mutants**: when a new law lands, add a `mutants/<name>.sed` that breaks
    exactly its behaviour, so the gate proves the law bites.
-9. **Gate**: `scripts/zbend-mapping` then `scripts/zbend-check` (add
+9. **Cleaned projects**: after `scripts/zbend-clean`, `SPEC.lock` still
+   holds the fingerprints of the previous laws, so the gate's lock step is
+   expected to fail until the human reviews the new laws and re-locks.
+   Never run `--lock` yourself.
+10. **Gate**: `scripts/zbend-mapping` then `scripts/zbend-check` (add
    `--no-tests` while iterating). Report the tier summary line from
    `MAPPING.md` and every downgrade to the user. If step 3 fails because a
    pinned item changed, stop and ask: only the human runs `--lock`.
