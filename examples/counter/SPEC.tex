@@ -1,0 +1,173 @@
+\documentclass{article}
+\usepackage{czt}
+
+%% zbend markers (LaTeX comments, invisible to CZT and to the PDF):
+%%   %% id: <Name>   names the predicate on the next line (one row in MAPPING.md)
+%%   %% pinned       a human contract: its text and its law are locked
+%%   %% generated    added by the LLM, awaiting human review
+
+\begin{document}
+
+\title{Z Specification of \texttt{counter.bend}}
+\date{}
+\maketitle
+
+A counter between $0$ and $MAX$ driven by commands read from standard
+input. Each command produces one output line, the counter's value after
+the command. Reading and printing are outside the specification: the
+Bend shell decodes a line of text into a $CMD$ and prints $out!$; the
+pure core implements the operations below.
+
+\section{State}
+
+\begin{zed}
+  MAX == 10
+\end{zed}
+
+\begin{schema}{State}
+  count : \nat
+\where
+%% id: State.inv.max
+%% pinned
+  count \leq MAX
+\end{schema}
+
+\begin{schema}{Init}
+  State~'
+\where
+  count' = 0
+\end{schema}
+
+\section{Commands}
+
+\begin{zed}
+  CMD ::= inc | dec | show | quit
+\end{zed}
+
+\section{Operations}
+
+Every operation except $Quit$ answers with the counter's new value.
+
+\begin{schema}{Increment}
+  \Delta State \\
+  cmd? : CMD \\
+  out! : \nat
+\where
+  cmd? = inc \\
+  count < MAX \\
+%% id: Increment.post
+%% pinned
+  count' = count + 1 \\
+%% id: Increment.out
+%% pinned
+  out! = count'
+\end{schema}
+
+At the maximum, $inc$ is answered but changes nothing.
+
+\begin{schema}{AtMax}
+  \Xi State \\
+  cmd? : CMD \\
+  out! : \nat
+\where
+  cmd? = inc \\
+%% id: AtMax.pre
+%% pinned
+  count = MAX \\
+%% id: AtMax.out
+%% pinned
+  out! = count
+\end{schema}
+
+\begin{schema}{Decrement}
+  \Delta State \\
+  cmd? : CMD \\
+  out! : \nat
+\where
+  cmd? = dec \\
+  count > 0 \\
+%% id: Decrement.post
+%% pinned
+  count' = count - 1 \\
+%% id: Decrement.out
+%% pinned
+  out! = count'
+\end{schema}
+
+\begin{schema}{AtMin}
+  \Xi State \\
+  cmd? : CMD \\
+  out! : \nat
+\where
+  cmd? = dec \\
+%% id: AtMin.pre
+%% pinned
+  count = 0 \\
+%% id: AtMin.out
+%% pinned
+  out! = count
+\end{schema}
+
+\begin{schema}{Show}
+  \Xi State \\
+  cmd? : CMD \\
+  out! : \nat
+\where
+  cmd? = show \\
+%% id: Show.out
+%% pinned
+  out! = count
+\end{schema}
+
+$Quit$ ends the session; it has no output and leaves the state alone.
+
+\begin{schema}{Quit}
+  \Xi State \\
+  cmd? : CMD
+\where
+%% id: Quit.ends
+%% pinned
+  cmd? = quit
+\end{schema}
+
+\begin{zed}
+  Step == Increment \lor AtMax \lor Decrement \lor AtMin \lor Show
+\end{zed}
+
+\section{Conjectures}
+
+The initial state satisfies the invariant.
+
+%% id: Init.inv
+%% generated
+\begin{zed}
+  \vdash? \exists State~' @ Init
+\end{zed}
+
+Every step keeps the counter within bounds. The state space is finite
+($0 \upto MAX$), so this is checked by enumeration.
+
+%% id: Step.inv
+%% generated
+\begin{zed}
+  \vdash? \forall Step @ count' \leq MAX
+\end{zed}
+
+Every step answers with the new value of the counter.
+
+%% id: Step.out
+%% pinned
+\begin{zed}
+  \vdash? \forall Step @ out! = count'
+\end{zed}
+
+Every command other than $quit$ is handled in every state: the
+operations' preconditions cover $0 \upto MAX$.
+
+%% id: Step.total
+%% generated
+\begin{zed}
+  \vdash? \forall State; cmd? : CMD | cmd? \neq quit @ \pre Step
+\end{zed}
+
+\end{document}

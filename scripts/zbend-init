@@ -24,7 +24,7 @@ put() {  # put SRC DST: copy unless DST exists
 }
 
 echo "zbend-init in $(pwd) (name: $name)"
-[ -d .git ] || { git init -q && echo "  git    init"; }
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { git init -q && echo "  git    init"; }
 put "$src/scripts/zbend-check" scripts/zbend-check
 put "$src/scripts/zbend-mapping" scripts/zbend-mapping
 put "$src/scripts/zbend-init" scripts/zbend-init

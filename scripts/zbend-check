@@ -105,7 +105,7 @@ for m in mutants/*.sed; do
   else
     out=$(cd "$tmp" && bend "$PROOF" --check-only 2>&1)
     if echo "$out" | grep -q '^SOME PROOFS FAIL'; then
-      ok "$m: $(echo "$out" | grep -o 'Location: Laws\.[^ ]*' | head -1 | sed 's/Location: //') fails"
+      ok "$m: $(echo "$out" | grep -o 'Location: [^ ]*' | head -1 | sed 's/Location: //') fails"
     else
       bad "$m: no law catches it"
     fi

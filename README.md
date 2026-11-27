@@ -91,45 +91,83 @@ and trusted only through the gate.
 ## Getting started
 
 Install Bend, and for the gate the Z typechecker CZT and `tmux` (see
-[Requirements](#requirements)):
+[Requirements](#requirements)), and clone this repo somewhere:
 
 ```sh
 curl -fsSL https://bend-lang.com/install.sh | sh
 git clone git@github.com:severin-kacianka/zbend.git ~/zbend
 ```
 
-Then, from an empty directory:
+The walkthrough below builds a small project called `counter`.
+
+### 1. Create the project
 
 ```sh
-mkdir myproject && cd myproject
-~/zbend/scripts/zbend-init . --name myproject
+mkdir ~/counter && cd ~/counter
+~/zbend/scripts/zbend-init . --name counter
 ```
 
-That initialises git, copies the toolkit (`scripts/`, the `zbend` skill)
-and the templates (`czt.sty`, `AGENTS.md`, a tiny `SPEC.tex` skeleton),
-and writes `zbend.conf` (the file names the scripts use: here the core
-will be `myproject_core.bend` and the IO shell `myproject.bend`). Replace
-the skeleton with your own Z, then:
+You get a git repo with `scripts/` (check, mapping, init, clean), the
+`zbend` skill under `.claude/`, `czt.sty`, `AGENTS.md`, empty `mutants/`
+and `tests/`, `zbend.conf` (which names `counter_core.bend` and
+`counter.bend` as the files to derive), and a `SPEC.tex` skeleton: a
+counter bounded by 10, with one invariant, one operation and an
+initialisation conjecture.
+
+### 2. Write the spec
+
+Replace the skeleton with your Z, or start by editing it. One predicate
+per line ending in `\\`; `%% id: <Name>` directly above every line you
+want tracked; `%% pinned` under the id for the ones that are your
+contract. Leave gaps: the AI fills them in later as `%% generated`.
 
 ```sh
-czt zedtypecheck SPEC.tex        # read the output; the exit code is always 0
+czt zedtypecheck SPEC.tex        # look for ERROR / ParseException; the exit code is always 0
 scripts/zbend-mapping            # MAPPING.md: every id at tier doc, nothing derived yet
+git add -A && git commit -m "Spec"
+```
+
+### 3. Derive
+
+```sh
 claude                           # then type: /zbend
 ```
 
-The `/zbend` skill reads `zbend.conf` and `SPEC.tex`, fills spec gaps as
-`%% generated`, and writes `ORACLES.bend`, the core and shell, `LAWS.bend`,
-`PROOF.bend`, guards, tests and mutants, iterating on
-`scripts/zbend-check --no-tests` until it passes everything but the lock.
-Then you review `MAPPING.md` and `ORACLES.bend` and sign off:
+The skill reads `zbend.conf` and `SPEC.tex` and writes `ORACLES.bend`,
+`counter_core.bend`, `counter.bend`, `LAWS.bend`, `PROOF.bend`,
+`mutants/*.sed`, and tests if you have a harness, looping on
+`scripts/zbend-check --no-tests` until only the lock step fails. It
+reports the tier summary and every downgrade — a law it could not prove
+and turned into a run-time guard, for instance.
+
+### 4. Review
+
+Read three things:
+
+- `MAPPING.md` — one row per id. Is each pinned id at a tier you accept?
+  A pinned id at `doc` fails the gate.
+- `ORACLES.bend` — does each oracle say what its quoted Z line says?
+  This is the only Bend you have to read.
+- the `%% generated` lines in `SPEC.tex` — promote to `%% pinned`, keep,
+  or delete.
+
+### 5. Sign off
 
 ```sh
-scripts/zbend-check --lock       # freezes the pinned items in SPEC.lock
-scripts/zbend-check              # the full gate
+scripts/zbend-check --lock       # writes SPEC.lock from the pinned items
+scripts/zbend-check              # the full gate -> GATE PASSED
+git add -A && git commit -m "Derived from spec"
 ```
 
-`tests/run.sh` is yours to write (the gate skips that step when it is
-absent). To see what a finished project looks like, open the example.
+From here on, every change to the spec is step 2, then `/zbend`, then 4
+and 5. The gate refuses if a pinned line or a law citing it changed
+without a re-lock.
+
+`tests/run.sh` is yours to write (the gate skips that step while it is
+absent); snake's tmux-driven suite in `examples/snake/tests/` is one
+example of a black-box harness. The first `/zbend` in a new project also
+recreates the small proof toolkit (`Bool.and_true` and friends), which
+the skill copies from `examples/snake/PROOF.bend`.
 
 ### Starting over
 
@@ -150,7 +188,9 @@ laws, so after the re-derivation the gate stops at its lock step until
 you have reviewed the new `LAWS.bend` and `ORACLES.bend` and run
 `scripts/zbend-check --lock` again. That stop is the review.
 
-## The example: snake
+## The examples
+
+### snake
 
 `examples/snake/` is a complete zbend project: a terminal Snake game.
 Its `SPEC.tex` has 23 predicate ids; today 19 are laws, 1 is bounded,
@@ -183,6 +223,22 @@ What building it showed:
   Each `mutants/*.sed` is a one-line bug the gate requires to fail a
   proof.
 
+### counter
+
+`examples/counter/` is the I/O example: a counter between 0 and 10
+driven by `inc`, `dec`, `show`, `quit` on standard input. It shows where
+I/O goes in a zbend project: the Z names the input `cmd?` and the output
+`out!` but specifies only the pure transition, which is a law; reading,
+decoding and printing live in the shell and are covered by piped-input
+tests. 15 ids: 13 law, 2 bounded — the bounded ones enumerate the whole
+finite state space, so they are complete proofs. Its
+[README](examples/counter/README.md) has the details.
+
+```sh
+cd examples/counter
+printf 'inc\ninc\nshow\ndec\nquit\n' | bend counter.bend     # 1 2 2 1
+```
+
 ## Writing Z for zbend
 
 - One predicate per line, ending in `\\`, with `%% id: <Name>` and
@@ -203,7 +259,7 @@ What building it showed:
 scripts/     zbend-check (the gate), zbend-mapping, zbend-init, zbend-clean
 templates/   what zbend-init puts into a new project (czt.sty, AGENTS.md, SPEC.tex skeleton, zbend.conf)
 .claude/     the zbend skill: the AI-side procedure
-examples/    snake/ — a complete zbend project
+examples/    snake/ (a terminal game) and counter/ (stdin I/O), two complete zbend projects
 ```
 
 ## Commands
