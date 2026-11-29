@@ -42,6 +42,8 @@ idea and all of this code might be fundamentally wrong. I am happy for all and
 every pointers to errors in my thinking:) 
 
 
+here follow claude's verbose README 
+
 # The method
 
 zbend turns a Z specification into an enforced Bend program. A human
