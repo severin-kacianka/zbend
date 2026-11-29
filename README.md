@@ -274,7 +274,7 @@ printf 'inc\ninc\nshow\ndec\nquit\n' | bend counter.bend     # 1 2 2 1
 ## Toolkit layout
 
 ```
-scripts/     zbend-check (the gate), zbend-mapping, zbend-init, zbend-clean, zbend-typecheck, zbend-pdf
+scripts/     zbend-check (the gate), zbend-mapping, zbend-init, zbend-clean, zbend-typecheck, zbend-pdf, zbend-next
 templates/   what zbend-init puts into a new project (czt.sty, AGENTS.md, HUMAN.tex skeleton, zbend.conf, settings.json)
 .claude/     the zbend skill: the AI-side procedure
 examples/    snake/ (a terminal game) and counter/ (stdin I/O), two complete zbend projects
@@ -290,9 +290,13 @@ scripts/zbend-pdf                # render SPEC.pdf (pdflatex in a temp dir, no .
 scripts/zbend-mapping            # regenerate MAPPING.md
 scripts/zbend-check              # the whole gate (--no-tests to skip the test suite)
 scripts/zbend-check --lock       # human sign-off: refresh SPEC.lock
-scripts/zbend-clean              # remove every derived file, keep SPEC.*; -n previews, --tests drops tests too
+scripts/zbend-clean              # remove every derived file, keep HUMAN.tex; -n previews, --tests drops tests too
+scripts/zbend-next               # where the project stands and what to do next
 bend PROOF.bend                  # just the proofs -> ALL PROOFS CHECK
 ```
+
+Every command ends with the output of `scripts/zbend-next`: the common
+next steps, one line each, the recommended one marked.
 
 ## Requirements
 

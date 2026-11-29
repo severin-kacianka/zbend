@@ -257,6 +257,10 @@ def main():
     else:
         open("MAPPING.md", "w").write(text)
         print("MAPPING.md written (%d ids): %s" % (len(rows), ", ".join("%d %s" % (counts.get(t, 0), t) for t in RANK)))
+        if os.environ.get("ZBEND_NO_NEXT") != "1" and os.path.exists("scripts/zbend-next"):
+            print()
+            sys.stdout.flush()
+            os.system("scripts/zbend-next --after scripts/zbend-mapping")
 
 
 main()

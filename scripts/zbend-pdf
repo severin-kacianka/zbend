@@ -38,3 +38,5 @@ fi
 cp "$PDF_TMP" "$PDF"
 pages=$(command -v pdfinfo >/dev/null 2>&1 && pdfinfo "$PDF" 2>/dev/null | sed -n 's/^Pages:[[:space:]]*//p')
 echo "ok    $PDF${pages:+ ($pages pages)}"
+echo
+scripts/zbend-next --after "scripts/zbend-pdf"

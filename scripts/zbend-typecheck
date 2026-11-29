@@ -40,4 +40,5 @@ check() {
 status=0
 check "$HUMAN" || status=1
 [ -f "$SPEC" ] && { check "$SPEC" || status=1; }
+[ "$quiet" = 0 ] && { echo; scripts/zbend-next --after "scripts/zbend-typecheck"; }
 exit "$status"

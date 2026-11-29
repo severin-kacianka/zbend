@@ -50,12 +50,6 @@ for t in "${targets[@]}"; do
 done
 [ "$dry" = 1 ] && exit 0
 
-cat <<EOF
-
-Kept: $(conf human) SPEC.pdf SPEC.lock zbend.conf scripts/ and everything zbend.conf does not name.
-Next:
-  scripts/zbend-mapping              # MAPPING.md from HUMAN.tex: every id back at tier doc
-  in Claude Code: /zbend             # re-derive SPEC.tex, oracles, code, laws, proofs, guards, mutants
-  scripts/zbend-check --no-tests     # expect the SPEC.lock step to fail until you review and
-  scripts/zbend-check --lock         # re-lock the pinned items
-EOF
+echo
+echo "Kept: $(conf human) SPEC.pdf SPEC.lock zbend.conf scripts/ and everything zbend.conf does not name."
+scripts/zbend-next --after "scripts/zbend-clean"

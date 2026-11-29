@@ -32,6 +32,8 @@ T_CZT=$(conf timeout_czt); T_CZT=${T_CZT:-120}
 T_BEND=$(conf timeout_bend); T_BEND=${T_BEND:-600}
 T_TESTS=$(conf timeout_tests); T_TESTS=${T_TESTS:-1200}
 
+outer_next=${ZBEND_NO_NEXT:-0}
+export ZBEND_NO_NEXT=1
 run_tests=1; lock=0
 for a in "$@"; do
   case "$a" in
@@ -203,4 +205,6 @@ else
 fi
 
 [ "$status" = 0 ] && echo "GATE PASSED" || echo "GATE FAILED"
+[ "$outer_next" = 1 ] || echo
+ZBEND_NO_NEXT=$outer_next scripts/zbend-next --after "scripts/zbend-check"
 exit "$status"

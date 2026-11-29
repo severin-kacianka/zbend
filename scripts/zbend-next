@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Print where the project stands and the common next steps, with the
+# recommended one marked. Every zbend command ends by calling this; the
+# zbend skill quotes it at the end of a run. Set ZBEND_NO_NEXT=1 to
+# silence it (the gate does so for the commands it calls internally).
+#
+# Usage: scripts/zbend-next [--after <what just ran>]
+set -uo pipefail
+[ "${ZBEND_NO_NEXT:-0}" = 1 ] && exit 0
+[ -f zbend.conf ] || { echo "no zbend.conf here: run from the project root (scripts/zbend-init creates one)" >&2; exit 0; }
+conf() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([^#]*\).*/\1/p" zbend.conf | sed 's/[[:space:]]*$//' | head -1; }
+HUMAN=$(conf human); HUMAN=${HUMAN:-HUMAN.tex}
+SPEC=$(conf spec); SPEC=${SPEC:-SPEC.tex}
+ORACLES=$(conf oracles); ORACLES=${ORACLES:-ORACLES.bend}
+LAWS=$(conf laws); LAWS=${LAWS:-LAWS.bend}
+
+after=""
+[ "${1:-}" = "--after" ] && after="${2:-}"
+
+# Where the project stands, cheapest checks first; the first match wins.
+if [ ! -f "$HUMAN" ]; then
+  where="no $HUMAN yet"; pick=write; why="write your Z in $HUMAN (scripts/zbend-init drops a skeleton)"
+elif ! grep -q '^%% id:' "$HUMAN"; then
+  where="$HUMAN has no '%% id:' lines"; pick=write; why="give each predicate you care about an id (and %% pinned) in $HUMAN"
+elif [ ! -f "$SPEC" ] || [ ! -f "$ORACLES" ] || [ ! -f "$LAWS" ]; then
+  where="$HUMAN written, nothing derived yet"; pick=derive; why="the AI completes $HUMAN into $SPEC and derives oracles, code, laws, proofs, mutants"
+elif ! ZBEND_NO_NEXT=1 scripts/zbend-mapping --sync >/dev/null 2>&1; then
+  where="$SPEC is out of sync with $HUMAN"; pick=derive; why="$HUMAN changed (or $SPEC drifted): let the AI refresh $SPEC and what depends on it"
+elif ! ZBEND_NO_NEXT=1 scripts/zbend-mapping --check >/dev/null 2>&1; then
+  where="derived files changed since the last gate run"; pick=gate; why="run the gate (it also regenerates MAPPING.md); --no-tests while iterating"
+elif [ ! -f SPEC.lock ]; then
+  where="derived and gated, but not signed off"; pick=lock; why="SPEC.lock is missing: review MAPPING.md and $ORACLES against $HUMAN, then lock"
+else
+  where="derived, mapped and locked"; pick=full; why="run the full gate (with tests), then commit; edit $HUMAN to go further"
+fi
+
+mark() { [ "$1" = "$pick" ] && printf ' -> ' || printf '    '; }
+[ -n "$after" ] && echo "Done: $after."
+echo "Where you are: $where"
+echo "Next steps:"
+printf '%s%-28s %s\n' "$(mark write)"  "edit $HUMAN"                 "your Z, the only file you write; one predicate per line, %% id: above it"
+printf '%s%-28s %s\n' "$(mark derive)" "/zbend  (in Claude Code)"     "complete $HUMAN into $SPEC and derive oracles, code, laws, proofs, mutants"
+printf '%s%-28s %s\n' "$(mark none)"   "scripts/zbend-typecheck"      "check $HUMAN and $SPEC with CZT (real exit code)"
+printf '%s%-28s %s\n' "$(mark none)"   "scripts/zbend-pdf"            "render SPEC.pdf ($SPEC, else $HUMAN)"
+printf '%s%-28s %s\n' "$(mark none)"   "scripts/zbend-mapping"        "regenerate MAPPING.md: one row per Z id, its tier, what kills it"
+printf '%s%-28s %s\n' "$(mark gate)"   "scripts/zbend-check"          "the gate: typecheck, sync, lint, proofs, mutants, mapping, lock, tests (--no-tests to skip)"
+printf '%s%-28s %s\n' "$(mark lock)"   "scripts/zbend-check --lock"   "your sign-off: freeze the pinned items in SPEC.lock (a human action)"
+printf '%s%-28s %s\n' "$(mark full)"   "scripts/zbend-check (full)"   "all green: run the full gate with tests, then commit"
+printf '%s%-28s %s\n' "$(mark none)"   "scripts/zbend-clean"          "remove everything derived, keep $HUMAN (-n previews, --tests drops tests too)"
+echo "Recommended: $why"

@@ -88,8 +88,12 @@ repo's `examples/snake/PROOF.bend`: `Bool.disc`, `Bool.false_is_not_true`, `Bool
    Never run `--lock` yourself.
 10. **Gate**: `scripts/zbend-mapping` then `scripts/zbend-check` (add
    `--no-tests` while iterating). Report the tier summary line from
-   `MAPPING.md` and every downgrade to the user. If step 3 fails because a
-   pinned item changed, stop and ask: only the human runs `--lock`.
+   `MAPPING.md` and every downgrade to the user. If the lock step fails
+   because a pinned item changed, stop and ask: only the human runs
+   `--lock`.
+11. **End every run** with the gate's last lines, the tier summary, and
+   the output of `scripts/zbend-next` quoted verbatim, so the user always
+   sees where the project stands and what to do next.
 
 ## Known limits (do not fight them)
 

@@ -31,7 +31,8 @@ put "$src/scripts/zbend-init" scripts/zbend-init
 put "$src/scripts/zbend-clean" scripts/zbend-clean
 put "$src/scripts/zbend-typecheck" scripts/zbend-typecheck
 put "$src/scripts/zbend-pdf" scripts/zbend-pdf
-chmod +x scripts/zbend-check scripts/zbend-mapping scripts/zbend-init scripts/zbend-clean scripts/zbend-typecheck scripts/zbend-pdf
+put "$src/scripts/zbend-next" scripts/zbend-next
+chmod +x scripts/zbend-check scripts/zbend-mapping scripts/zbend-init scripts/zbend-clean scripts/zbend-typecheck scripts/zbend-pdf scripts/zbend-next
 put "$src/.claude/skills/zbend/SKILL.md" .claude/skills/zbend/SKILL.md
 put "$src/templates/czt.sty" czt.sty
 put "$src/templates/AGENTS.md" AGENTS.md
@@ -47,13 +48,5 @@ else
   echo "  add    zbend.conf"
 fi
 
-cat <<EOF
-
-Next:
-  1. put your Z in HUMAN.tex (one predicate per line, %% id: + %% pinned above it)
-  2. scripts/zbend-typecheck            # CZT, with an honest exit code
-  3. scripts/zbend-mapping              # MAPPING.md: every id at tier doc for now
-  4. in Claude Code: /zbend             # writes SPEC.tex (your Z plus its additions), oracles, code, laws, proofs
-  5. scripts/zbend-check --no-tests     # then review MAPPING.md and ORACLES.bend
-  6. scripts/zbend-check --lock         # your sign-off on the pinned items
-EOF
+echo
+scripts/zbend-next --after "scripts/zbend-init"
