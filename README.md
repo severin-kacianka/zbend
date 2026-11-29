@@ -42,7 +42,7 @@ idea and all of this code might be fundamentally wrong. I am happy for all and
 every pointers to errors in my thinking:) 
 
 
-# claude docs
+# The method
 
 zbend turns a Z specification into an enforced Bend program. A human
 writes what the program must do in **Z notation**, the classic
@@ -54,7 +54,7 @@ language whose type checker is also a proof checker. A gate script then
 shows, for every single line of the Z, how it is enforced — by a
 machine-checked proof, a run-time check, or a test — and refuses
 anything that would leave a line silently unenforced. The human reads
-Z and one table; nobody reads Bend source.
+Z, one table and the oracles; nobody reads the proofs or the code.
 
 ## The idea
 
@@ -161,18 +161,14 @@ The pipeline for one Z line:
                                  | Eat.post.score | pinned | law | Advance.post | eat_scores_twice |
 ```
 
-`MAPPING.md` is generated from the comments in the files: one row per
-id with its Z text, whether it is pinned, human or generated, its
-oracle, its tier, what enforces it, and which deliberate bug kills it.
-That table is what a human reviews.
-
-`scripts/zbend-check` is the gate. It fails if the Z does not typecheck,
-if `SPEC.tex` is not `HUMAN.tex` plus insertions, if the mapping is
-stale, if a pinned id is at tier `doc`, if a pinned Z line or a law
-citing it changed since the last `--lock`, if a proof fails or cheats
-(`?TODO`, `@unsafe`), if oracles or core do IO, if a deliberate bug in
-`mutants/` is *not* caught by a law or a pinned law is caught by *no*
-bug, or if a test fails. Every tool runs under a timeout.
+`MAPPING.md` is generated from the comments in the files, one row per
+id; that table is what a human reviews. `scripts/zbend-check`, the
+gate, fails if: the Z does not typecheck; `SPEC.tex` is not `HUMAN.tex`
+plus insertions; the mapping is stale; a pinned id is at tier `doc`; a
+pinned Z line or a law citing it changed since the last `--lock`; a
+proof fails or cheats (`?TODO`, `@unsafe`); oracles or core do IO; a
+bug in `mutants/` is caught by no law, or a pinned law by no bug; a test
+fails. Every tool runs under a timeout.
 
 ## Who does what
 
@@ -190,15 +186,16 @@ and trusted only through the gate.
 
 ## Getting started
 
-Install Bend, and for the gate the Z typechecker CZT and `tmux` (see
-[Requirements](#requirements)), and clone this repo somewhere:
+Install Bend, and CZT for the gate (see [Requirements](#requirements)),
+and clone this repo somewhere:
 
 ```sh
 curl -fsSL https://bend-lang.com/install.sh | sh
 git clone git@github.com:severin-kacianka/zbend.git ~/zbend
 ```
 
-The walkthrough below builds a small project called `counter`.
+The five steps below build a small project called `counter`. The same
+steps with every command's output: `examples/bbook/README.md`.
 
 ### 1. Create the project
 
@@ -207,13 +204,16 @@ mkdir ~/counter && cd ~/counter
 ~/zbend/scripts/zbend-init . --name counter
 ```
 
-You get a git repo with `scripts/` (check, mapping, typecheck, pdf,
-clean, next, init), the `zbend` skill and a `.claude/settings.json` that
-forbids the AI's edit tools on `HUMAN.tex`, `czt.sty`, `AGENTS.md`, empty
-`mutants/` and `tests/`, `zbend.conf` (which names `counter_core.bend`
-and `counter.bend` as the files to derive), and a `HUMAN.tex` skeleton: a
-counter bounded by 10, with one invariant, one operation and an
-initialisation conjecture.
+You get a git repo containing:
+
+- `scripts/` (the toolkit) and the `zbend` skill;
+- `.claude/settings.json`, which forbids the AI's edit tools on
+  `HUMAN.tex`;
+- `czt.sty`, `AGENTS.md`, and `zbend.conf`, which names
+  `counter_core.bend` and `counter.bend` as the files to derive;
+- empty `mutants/` and `tests/`;
+- a `HUMAN.tex` skeleton: a counter bounded by 10, with one invariant,
+  one operation and an initialisation conjecture.
 
 ### 2. Write the spec
 
@@ -235,15 +235,11 @@ git add -A && git commit -m "Spec"
 claude                           # then type: /zbend
 ```
 
-The skill reads `zbend.conf` and `HUMAN.tex`, writes `SPEC.tex` (your
-text verbatim plus the Z it adds), then `ORACLES.bend`,
-`counter_core.bend`, `counter.bend`, `LAWS.bend`, `PROOF.bend`,
-`mutants/*.sed`, and tests if you have a harness, looping on
+The skill writes `SPEC.tex` (your text verbatim plus the Z it adds),
+then the oracles, code, laws, proofs, mutants and tests, looping on
 `scripts/zbend-check --no-tests` until only the lock step fails. It
-reports the tier summary and every downgrade — a law it could not prove
-and turned into a run-time guard, for instance — and ends, like every
-zbend command, with `scripts/zbend-next`: where the project stands and
-what to do next.
+reports the tier summary and every downgrade, and ends, like every zbend
+command, with `scripts/zbend-next`.
 
 ### 4. Review
 
@@ -290,10 +286,9 @@ claude                           # /zbend re-derives everything from HUMAN.tex
 
 What survives a clean: `HUMAN.tex`, `SPEC.pdf`, `SPEC.lock`, `README.md`,
 `zbend.conf`, the toolkit, and any file `zbend.conf` does not name.
-`SPEC.lock` is kept on purpose: it still fingerprints the *previous*
-laws, so after the re-derivation the gate stops at its lock step until
-you have reviewed the new `LAWS.bend` and `ORACLES.bend` and run
-`scripts/zbend-check --lock` again. That stop is the review.
+`SPEC.lock` is kept on purpose: it fingerprints the *previous* laws, so
+the gate stops at its lock step until you have reviewed the new
+derivation and re-locked.
 
 ## The examples
 
@@ -335,19 +330,12 @@ its files, tests, and the Python port.
 
 What building it showed:
 
-- Z invariants and pre/postconditions over concrete state (sequences,
-  enumerations, small ranges) all became oracles and, there, mostly laws.
-  Nondeterminism (a random draw) and IO (quitting) cannot: they are
-  visible at tier `test`.
 - Proof effort went into frame conditions and reflexivity lemmas (Bend's
   Base library has few), not into the program's logic.
 - Code shape matters for provability: a branch on a computed `Bool` has
   to be a helper taking that `Bool` as a parameter, or a proof cannot
   split on it. The spec drove the shape of the code, not the other way
   round.
-- Mutants matter: a law that no plausible bug can break proves nothing.
-  Each `mutants/*.sed` is a one-line bug the gate requires to fail a
-  proof.
 
 ### counter
 
@@ -478,6 +466,6 @@ next steps, one line each, the recommended one marked.
   `SPEC.pdf`.
 - (Optional) a Lean 4 toolchain via `elan` for `bend PROOF.bend
   --verdict`, the kernel-checked pass. As of Bend 2.0.40 it stops with
-  "out of fuel" on the example's `PROOF.bend` and reports a known
+  "out of fuel" on the examples' `PROOF.bend` and reports a known
   mismatch between its checker and the formalized kernel, so the gate
   uses `--check-only`.

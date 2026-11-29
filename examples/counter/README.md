@@ -16,7 +16,7 @@ tests/run.sh                     # piped-input tests
 ## What it shows
 
 This example is about where I/O goes in a zbend project. The Z
-(`SPEC.tex`) names the input `cmd?` and the output `out!` in every
+(`HUMAN.tex`) names the input `cmd?` and the output `out!` in every
 operation schema, as Z does, but specifies only the pure transition
 from `count` to `count'`. That transition is `Counter.step` in
 `counter_core.bend`, and every Z line about it is a law. Reading a line
