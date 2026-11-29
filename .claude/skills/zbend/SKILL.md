@@ -1,11 +1,11 @@
 ---
 name: zbend
-description: Derive Bend oracles, laws, proofs, guards and the MAPPING.md from a (partial) Z specification in SPEC.tex, and run the zbend gate. Use when the user edits SPEC.tex, asks to "sync the spec", "derive laws from Z", "fill in the spec", or "run the gate".
+description: Derive Bend oracles, laws, proofs, guards and the MAPPING.md from a (partial) Z specification in HUMAN.tex, and run the zbend gate. Use when the user edits HUMAN.tex, asks to "sync the spec", "derive laws from Z", "fill in the spec", or "run the gate".
 ---
 
 # zbend: Z as the human layer, Bend as the enforced layer
 
-The human reads and writes `SPEC.tex` (Z, CZT LaTeX markup), `MAPPING.md`,
+The human writes `HUMAN.tex` (Z, CZT LaTeX markup) and reads `MAPPING.md`,
 `ORACLES.bend` and `LAWS.bend`. Everything else in Bend is derived and gated.
 Start by reading `zbend.conf` for the file names of this project, then
 `bend guide` once. In a fresh project (no `ORACLES.bend`/`LAWS.bend` yet)

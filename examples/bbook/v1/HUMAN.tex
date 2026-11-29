@@ -1,0 +1,158 @@
+\documentclass{article}
+\usepackage{czt}
+
+%% zbend markers (LaTeX comments, invisible to CZT and to the PDF):
+%%   %% id: <Name>   names the predicate on the next line (one row in MAPPING.md)
+%%   %% pinned       a human contract: its text and its law are locked
+%%   %% generated    added by the LLM, awaiting human review
+
+\begin{document}
+
+\title{The Birthday Book}
+\date{}
+\maketitle
+
+This is the classic first example of a Z specification, taken from
+chapter 1 of J.\ M.\ Spivey, \emph{The Z Notation: A Reference Manual},
+2nd edition (Prentice Hall, 1992), with the explanations condensed. The
+system is so simple that it is usually kept with a notebook and a
+pencil: it records people's birthdays and issues a reminder when the
+day comes round.
+
+\section{Given sets}
+
+The specification deals with people's names and with dates. For the
+purpose of the specification it does not matter what form names and
+dates take, so both are introduced as \emph{given sets}, the basic types
+of the specification:
+
+\begin{zed}
+  [NAME, DATE]
+\end{zed}
+
+This names the two sets without saying what kind of objects they
+contain. Any implementation is free to choose; the specification says
+nothing about the shape of a date.
+
+\section{The state}
+
+The first aspect of the system to describe is its state space. A schema
+declares some variables above the line and gives, below the line, a
+relationship between their values:
+
+\begin{schema}{BirthdayBook}
+  known : \power NAME \\
+  birthday : NAME \pfun DATE
+\where
+%% id: BirthdayBook.inv
+%% pinned
+  known = \dom birthday
+\end{schema}
+
+The two variables are observations of the state: $known$ is the set of
+names with birthdays recorded, and $birthday$ is a partial function
+which, applied to a known name, gives the birthday recorded for it. The
+predicate below the line is the \emph{invariant} of the system: it holds
+in every state and is maintained by every operation. It says that
+$known$ is exactly the domain of $birthday$, the set of names to which
+the function can be validly applied. So $known$ is a derived component:
+the state could be specified without it, but naming the important
+concepts makes the specification more readable, and the invariant costs
+an implementation nothing because it need not store $known$ at all.
+
+Notice what the state does \emph{not} say: there is no limit on the
+number of birthdays, no order in which they are stored, and no format
+for names and dates. On the other hand it says concisely that each
+person has at most one birthday ($birthday$ is a function) and that two
+people may share a birthday (nothing forbids it).
+
+When the system is first started, nobody is known; in consequence the
+function $birthday$ is empty too:
+
+\begin{schema}{InitBirthdayBook}
+  BirthdayBook
+\where
+%% id: InitBirthdayBook.post
+%% pinned
+  known = \emptyset
+\end{schema}
+
+\section{The operations}
+
+The first operation adds a new birthday. The declaration $\Delta
+BirthdayBook$ says that the schema describes a state change: it
+introduces $known$ and $birthday$, the observations before the
+operation, and $known'$ and $birthday'$, the observations after it,
+and both pairs are implicitly constrained by the invariant. By
+convention the names of inputs end in a question mark.
+
+\begin{schema}{AddBirthday}
+  \Delta BirthdayBook \\
+  name? : NAME \\
+  date? : DATE
+\where
+%% id: AddBirthday.pre
+%% pinned
+  name? \notin known \\
+%% id: AddBirthday.post
+%% pinned
+  birthday' = birthday \cup \{ name? \mapsto date? \}
+\end{schema}
+
+The first predicate is a \emph{precondition}: the name to be added must
+not already be known, since each person has only one birthday. The
+specification does not say what happens when the precondition fails
+(Spivey's section 1.3 adds error reports with the schema calculus; here
+the implementation refuses the command and says why). When it holds,
+the second predicate says that the birthday function is extended by the
+new maplet. One expects $known' = known \cup \{ name? \}$, and that is
+provable from the two invariants and the laws of $\dom$: stating and
+proving such consequences is how a specification is checked before any
+code exists, and zbend turns the ones it can into Bend laws.
+
+The second operation finds the birthday of a known person. $\Xi
+BirthdayBook$ says that the state does not change: $known' = known$ and
+$birthday' = birthday$. A name ending in an exclamation mark is an
+output.
+
+\begin{schema}{FindBirthday}
+  \Xi BirthdayBook \\
+  name? : NAME \\
+  date! : DATE
+\where
+%% id: FindBirthday.pre
+%% pinned
+  name? \in known \\
+%% id: FindBirthday.post
+%% pinned
+  date! = birthday(name?)
+\end{schema}
+
+The most useful operation finds who has a birthday on a given date.
+There may be zero, one or more such people, so the output $cards!$ is a
+set of names, given as a set comprehension: $m \in cards!$ exactly when
+$m$ is known and the birthday recorded for $m$ is $today?$. There is no
+precondition.
+
+\begin{schema}{Remind}
+  \Xi BirthdayBook \\
+  today? : DATE \\
+  cards! : \power NAME
+\where
+%% id: Remind.post
+%% pinned
+  cards! = \{ n : known | birthday(n) = today? \}
+\end{schema}
+
+\section{What this specification achieves}
+
+Both the state space and the operations are described in one
+mathematical framework, in terms of sets and functions. The invariant
+is information an implementation would not contain but which is vital
+to understanding the system. The operations are described by the
+relationship between input, state and output, not by a recipe:
+$Remind$ says which names appear in the output and leaves the
+implementor free to examine the known names one at a time, or in any
+other way.
+
+\end{document}

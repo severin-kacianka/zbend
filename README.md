@@ -297,6 +297,25 @@ you have reviewed the new `LAWS.bend` and `ORACLES.bend` and run
 
 ## The examples
 
+### birthday book
+
+`examples/bbook/` is the one to read first. It takes Spivey's birthday
+book, the classic first Z example, through the whole method twice, as
+a step-by-step console walkthrough: version 1 (`v1/HUMAN.tex`, `DATE` a
+given set) is derived into a proven command-line tool; then the tool
+accepts `tomorrow` as a birthday, because the Z said nothing about
+dates, so `DATE` becomes a schema with an invariant and everything
+downstream is re-derived. Its [README](examples/bbook/README.md) shows
+every command and its output, including the gate refusing the stale
+derivation and the lock catching the changed laws.
+
+The directory holds only the two spec versions; everything else is
+derived when you run it:
+
+```sh
+cd examples/bbook && claude      # then: /zbend
+```
+
 ### snake
 
 `examples/snake/` is a complete zbend project: a terminal Snake game.
@@ -415,7 +434,7 @@ own black-box suite.
 scripts/     zbend-check (the gate), zbend-mapping, zbend-init, zbend-clean, zbend-typecheck, zbend-pdf, zbend-next
 templates/   what zbend-init puts into a new project (czt.sty, AGENTS.md, HUMAN.tex skeleton, zbend.conf, settings.json)
 .claude/     the zbend skill: the AI-side procedure
-examples/    snake/ (a terminal game) and counter/ (stdin I/O), two complete zbend projects
+examples/    bbook/ (the walkthrough), snake/ (a terminal game) and counter/ (stdin I/O), three complete zbend projects
 ```
 
 ## Commands

@@ -20,7 +20,7 @@ after=""
 # Where the project stands, cheapest checks first; the first match wins.
 if [ ! -f "$HUMAN" ]; then
   where="no $HUMAN yet"; pick=write; why="write your Z in $HUMAN (scripts/zbend-init drops a skeleton)"
-elif ! grep -q '^%% id:' "$HUMAN"; then
+elif ! grep -qE '^[[:space:]]*%% id:' "$HUMAN"; then
   where="$HUMAN has no '%% id:' lines"; pick=write; why="give each predicate you care about an id (and %% pinned) in $HUMAN"
 elif [ ! -f "$SPEC" ] || [ ! -f "$ORACLES" ] || [ ! -f "$LAWS" ]; then
   where="$HUMAN written, nothing derived yet"; pick=derive; why="the AI completes $HUMAN into $SPEC and derives oracles, code, laws, proofs, mutants"
