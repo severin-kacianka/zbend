@@ -471,3 +471,9 @@ next steps, one line each, the recommended one marked.
   "out of fuel" on the examples' `PROOF.bend` and reports a known
   mismatch between its checker and the formalized kernel, so the gate
   uses `--check-only`.
+
+## License
+
+Apache-2.0, see [LICENSE](LICENSE). `templates/czt.sty` is from the
+Community Z Tools project and keeps its own copyright notice (Leo
+Freitas, University of York, 2008); it is shipped unmodified.
