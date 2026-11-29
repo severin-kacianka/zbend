@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Remove everything derived from HUMAN.tex so /zbend can re-create it from
 # scratch: SPEC.tex, the oracles, laws, proof, core and shell named in
-# zbend.conf, MAPPING.md, the mutants, Bend build output. Kept: HUMAN.tex,
+# zbend.conf, MAPPING.md, the mutants and their results in .zbend/, Bend
+# build output. Kept: HUMAN.tex,
 # SPEC.pdf, SPEC.lock (the gate then fails at its lock step until a human
 # reviews the new laws and re-locks: that is the review), README.md,
 # zbend.conf, scripts/, .claude/, czt.sty, AGENTS.md, and anything
@@ -31,6 +32,7 @@ for key in spec oracles laws proof core shell; do
   [ -n "$f" ] && [ -e "${f%.bend}.gpu" ] && targets+=("${f%.bend}.gpu")
 done
 [ -e MAPPING.md ] && targets+=(MAPPING.md)
+[ -e .zbend/mutants.json ] && targets+=(.zbend/mutants.json)
 for m in mutants/*.sed; do [ -e "$m" ] && targets+=("$m"); done
 [ -d __pycache__ ] && targets+=(__pycache__)
 if [ "$tests" = 1 ]; then
