@@ -37,6 +37,11 @@ serve as an oracle for the LLM to understand what 'correct' looks like.
 	1. zbend is easier to read than bend, but leverages the full power of bend. 
 
 
+Please note: it has been a long time since I worked on formal methods. The very
+idea and all of this code might be fundamentally wrong. I am happy for all and
+every pointers to errors in my thinking:) 
+
+
 # claude docs
 
 zbend turns a Z specification into an enforced Bend program. A human
