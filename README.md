@@ -302,6 +302,55 @@ cd examples/counter
 printf 'inc\ninc\nshow\ndec\nquit\n' | bend counter.bend     # 1 2 2 1
 ```
 
+What the split buys. The Z specifies the core once; the laws, proofs and
+mutants belong to the core and do not change when a front end is added.
+A new shell — a TUI, a GUI, a web API — is a thin IO layer that calls
+the same `Counter.step` and runs the same `State.inv` guard:
+
+```mermaid
+flowchart TB
+  subgraph spec [specified once, in Z]
+    H["HUMAN.tex<br/>State, Increment, AtMax, Decrement, AtMin, Show, Quit"]
+  end
+  subgraph fixed [proven once, never changes with the front end]
+    C["counter_core.bend<br/>Counter.step : Cmd × State → Step"]
+    O["ORACLES.bend"]
+    P["LAWS.bend + PROOF.bend<br/>Step.post, Step.out, Step.inv, ..."]
+    M["mutants/"]
+  end
+  subgraph shells [any number of shells, each a thin IO layer]
+    S1["counter.bend<br/>stdin/stdout (today)"]
+    S2["a TUI or GUI<br/>keys, a window"]
+    S3["a web API<br/>HTTP requests"]
+  end
+  subgraph check [what checks what]
+    G["laws: the core"]
+    R["guards: every shell, at run time, via the oracles"]
+    T["tests: each shell's own black-box suite"]
+  end
+  H --> C
+  H --> O
+  C --> P
+  O --> P
+  P --> M
+  C --> S1
+  C --> S2
+  C --> S3
+  O -. "State.inv" .-> S1
+  O -. "State.inv" .-> S2
+  O -. "State.inv" .-> S3
+  P --> G
+  O --> R
+  S1 --> T
+  S2 --> T
+  S3 --> T
+```
+
+The laws guarantee the core, not the shell: a GUI that calls
+`Counter.step` wrongly is caught by the guard (wrong state) or its tests
+(wrong display), never by a proof. That is why each shell carries its
+own black-box suite.
+
 ## Writing Z for zbend
 
 - Write only `HUMAN.tex`. One predicate per line, ending in `\\`, with
