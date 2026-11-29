@@ -1,38 +1,40 @@
 # zbend — specify in Z, enforce in Bend
 
+# tl;dr
 
-# tl;dr 
 [Bend](https://bend-lang.com) is a new language that puts a new spin on code
-code generation: it has LAWS, basically lean theorems, that are proven as part
-of the compilation. These laws are not touched by the LLM; so no matter what
+generation: it has LAWS, similar to lean theorems, that can be proven by bend's
+type checker. These laws are not touched by the LLM; so no matter what
 code the LLM generates, the laws are checked. The idea is that we as humans only
 have to check a few laws and not the whole code. 
 
 [Z-Notation](https://en.wikipedia.org/wiki/Z_notation) is an ancient formal
-specification language that I learn in my bachelor's and liked a lot. The idea
+specification language that I learned in my bachelor's and liked a lot. The idea
 is that you specify the state space of your main data structures and operations.
 A Z specification is the formal notation in latex plus human readable Text to
 describe what the specification is supposed to do. This is a bit similar to
 [Literate Programming](https://en.wikipedia.org/wiki/Literate_programming) by
 Donald Knuth. So in contrast to bend laws it is much more readable. Also on a
-formal level, it is a bit more powerful, meaning we cannot express all of Z in
-laws. 
+formal level, Z is based on set theory while bend is based on dependent type
+theory, meaning we cannot express all of Z in laws.
 
 The idea now is to combine those two ideas: 
 1. The human writes the core of their data structures and transformations in Z.
-2. claude generates any missing Z.
-3. The user reviews the final SPEC.tex
-4. Claude generates bend LAWS from Z.
-5. For everything that cannot be expressed as LAWS, Claude generates Tests. 
-6. Claude then generates bend code for the application.
-7. Over time new LLM generated code might get added for UI, IO, etc. 
-8. All the while the core data structures, expressed in Z, stay constant and
+1. claude generates any missing Z.
+1. The user reviews the final SPEC.tex and its mapping to bend and signs them
+off. 
+1. Claude generates bend LAWS from Z.
+1. For everything that cannot be expressed as LAWS, Claude generates Tests. 
+1. For every law there is a mutant that checks it is useful. 
+1. Claude then generates bend code for the application.
+1. Over time new LLM generated code might get added for UI, IO, etc. 
+1. All the while the core data structures, expressed in Z, stay constant and
 serve as an oracle for the LLM to understand what 'correct' looks like. 
-9. Changes to the core need to be done by a human. 
-10. The hope is that 
-	1. Users only every have to touch the Z.
-	2. The Z guides the LLM code generation. 
-	3. zbend is easier to read than bend, but leverages the full power of bend. 
+1. Changes to the core need to be done by a human. 
+1. The hope is that 
+	1. Users only ever have to touch the Z.
+	1. The Z guides the LLM code generation. 
+	1. zbend is easier to read than bend, but leverages the full power of bend. 
 
 
 # claude docs
