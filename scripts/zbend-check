@@ -2,22 +2,33 @@
 # The zbend gate: everything that must hold before SPEC.tex, ORACLES.bend,
 # LAWS.bend, PROOF.bend and the code are accepted together.
 #
-#   1. SPEC.tex typechecks with CZT (its exit code lies, so the output is read)
-#   2. MAPPING.md is current, and no pinned id is at tier "doc"
-#   3. pinned Z lines and the laws citing them match SPEC.lock
-#   4. bend PROOF.bend checks, with no ?TODO / @unsafe anywhere
-#   5. every mutant in mutants/*.sed still compiles but makes a proof fail
-#   6. tests/run.sh passes (skip with --no-tests)
+#   1. SPEC.tex typechecks with CZT (via scripts/zbend-typecheck)
+#   2. no ?TODO / @unsafe anywhere; oracles and core do no IO and never
+#      import the shell
+#   3. bend PROOF.bend checks
+#   4. every mutant in mutants/*.sed still compiles but makes a proof fail;
+#      which proof is recorded in .zbend/mutants.json for the mapping
+#   5. MAPPING.md is current, no pinned id is at tier "doc", and every
+#      pinned law is killed by at least one mutant
+#   6. pinned Z lines and the laws citing them match SPEC.lock
+#   7. tests/run.sh passes (skip with --no-tests)
 #
 # Usage: scripts/zbend-check [--no-tests] [--lock]
 #   --lock   rewrite SPEC.lock from the current pinned items (a human action)
+# zbend.conf keys read here: spec, proof, laws, oracles, core, shell, tests,
+# timeout_czt (120), timeout_bend (600), timeout_tests (1200), in seconds.
 set -uo pipefail
 [ -f zbend.conf ] || { echo "no zbend.conf here: run from the project root (scripts/zbend-init creates one)" >&2; exit 2; }
 conf() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([^#]*\).*/\1/p" zbend.conf | sed 's/[[:space:]]*$//' | head -1; }
 SPEC=$(conf spec); SPEC=${SPEC:-SPEC.tex}
 PROOF=$(conf proof); PROOF=${PROOF:-PROOF.bend}
 LAWS=$(conf laws); LAWS=${LAWS:-LAWS.bend}
+ORACLES=$(conf oracles); ORACLES=${ORACLES:-ORACLES.bend}
+CORE=$(conf core); SHELL_FILE=$(conf shell)
 TESTS=$(conf tests); TESTS=${TESTS:-tests}
+T_CZT=$(conf timeout_czt); T_CZT=${T_CZT:-120}
+T_BEND=$(conf timeout_bend); T_BEND=${T_BEND:-600}
+T_TESTS=$(conf timeout_tests); T_TESTS=${T_TESTS:-1200}
 
 run_tests=1; lock=0
 for a in "$@"; do
@@ -31,25 +42,117 @@ done
 status=0
 ok()   { printf '  ok    %s\n' "$1"; }
 bad()  { printf '  FAIL  %s\n' "$1"; status=1; }
+timed_out() { [ "$1" = 124 ] && { bad "$2: timed out after ${3}s"; return 0; }; return 1; }
 
 echo "1. CZT typecheck"
-if out=$(scripts/zbend-typecheck 2>&1); then
+out=$(timeout "$T_CZT" scripts/zbend-typecheck 2>&1); rc=$?
+if timed_out "$rc" "$SPEC" "$T_CZT"; then :
+elif [ "$rc" = 0 ]; then
   echo "$out" | sed 's/^/  /'
 else
   echo "$out" | sed 's/^/  /'
   bad "$SPEC"
 fi
 
-echo "2. MAPPING.md"
-if scripts/zbend-mapping --check >/dev/null 2>&1; then
+echo "2. lint"
+holes=$(grep -nE '\?TODO|@unsafe' -- *.bend 2>/dev/null | grep -v '_buggy' || true)
+[ -z "$holes" ] && ok "no ?TODO / @unsafe" || { echo "$holes"; bad "escape hatches"; }
+# Oracles and the core are the pure layer: no effects, no dependency on the
+# shell. Comments are stripped before the search.
+pure_violations=""
+for f in "$ORACLES" "$CORE"; do
+  [ -n "$f" ] && [ -f "$f" ] || continue
+  hits=$(sed 's/#.*//' "$f" | grep -nE "(^|[^A-Za-z0-9_.])(IO|File|Process)\.|(^|[^A-Za-z0-9_.])Chan[(<]|import \./${SHELL_FILE:-__none__}" | sed "s|^|$f:|" || true)
+  [ -n "$hits" ] && pure_violations="$pure_violations$hits"$'\n'
+done
+[ -z "$pure_violations" ] && ok "oracles and core are pure" || { printf '%s' "$pure_violations"; bad "IO or shell import in the pure layer"; }
+
+echo "3. bend $PROOF"
+out=$(timeout "$T_BEND" bend "$PROOF" --check-only 2>&1); rc=$?
+if timed_out "$rc" "$PROOF" "$T_BEND"; then :
+elif echo "$out" | grep -q '^ALL PROOFS CHECK'; then
+  ok "ALL PROOFS CHECK"
+else
+  echo "$out" | tail -12
+  bad "proofs"
+fi
+
+echo "4. mutants"
+nlaws=$(grep -c '^law ' "$LAWS" 2>/dev/null || echo 0)
+mkdir -p .zbend
+before=$(sha256sum .zbend/mutants.json 2>/dev/null | cut -c1-16)
+json="{"
+sep=""
+for m in mutants/*.sed; do
+  if [ ! -e "$m" ]; then
+    [ "$nlaws" = 0 ] && ok "none yet (no laws either)" || bad "no mutants/*.sed although $LAWS has $nlaws laws"
+    break
+  fi
+  name=$(basename "$m" .sed)
+  target=$(sed -n 's/^# file: //p' "$m")
+  tmp=$(mktemp -d)
+  cp -- *.bend "$tmp"/
+  sed -i -f "$m" "$tmp/$target"
+  compiles=true; rc=0
+  if cmp -s "$target" "$tmp/$target"; then
+    bad "$m: sed matched nothing"
+  elif ! timeout "$T_BEND" bend "$tmp/$target" --check-only >/dev/null 2>&1; then
+    compiles=false
+    bad "$m: mutant does not compile (weak mutant)"
+  else
+    # bend stops at the first failing proof; stub it with ?TODO and rerun to
+    # collect every proof the mutant breaks (bounded at 20 rounds)
+    locations=""
+    for _ in $(seq 20); do
+      out=$(cd "$tmp" && timeout "$T_BEND" bend "$PROOF" --check-only 2>&1); rc=$?
+      if timed_out "$rc" "$m" "$T_BEND"; then break; fi
+      echo "$out" | grep -q '^SOME PROOFS FAIL' || break
+      loc=$(echo "$out" | grep -o 'Location: [^ ]*' | head -1 | sed 's/Location: //')
+      [ -n "$loc" ] && ! echo " $locations " | grep -q " $loc " || break
+      locations="$locations${locations:+ }$loc"
+      python3 - "$tmp/$PROOF" "$loc" <<'PY'
+import re, sys
+path, name = sys.argv[1], sys.argv[2]
+lines = open(path).read().split("\n")
+start = next((i for i, l in enumerate(lines) if re.match(r"def " + re.escape(name) + r"\(", l)), None)
+if start is not None:
+    i = start
+    while not lines[i].rstrip().endswith(":"):
+        i += 1
+    j = i + 1
+    while j < len(lines) and lines[j].strip() != "" and not lines[j].startswith("def "):
+        j += 1
+    lines[i + 1:j] = ["  ?TODO"]
+    open(path, "w").write("\n".join(lines))
+PY
+    done
+    if [ -n "$locations" ]; then
+      ok "$m: ${locations// /, } fail"
+    elif [ "$rc" != 124 ]; then
+      bad "$m: no law catches it"
+    fi
+  fi
+  rm -rf "$tmp"
+  locjson=$(printf '%s\n' $locations | sed 's/.*/"&"/' | paste -sd, -)
+  json="$json$sep"$'\n'"  \"$name\": {\"locations\": [$locjson], \"compiles\": $compiles}"
+  sep=","
+done
+printf '%s\n}\n' "$json" > .zbend/mutants.json
+
+echo "5. MAPPING.md"
+if [ "$(sha256sum .zbend/mutants.json | cut -c1-16)" != "$before" ]; then
+  scripts/zbend-mapping >/dev/null && ok "regenerated (mutant coverage changed; commit .zbend/mutants.json and MAPPING.md)"
+elif scripts/zbend-mapping --check >/dev/null 2>&1; then
   ok "current"
 else
   bad "stale: run scripts/zbend-mapping"
 fi
 docpinned=$(awk -F'|' '$3 ~ /pinned/ && $6 ~ /doc/ {print $2}' MAPPING.md | tr -d ' `' | paste -sd, -)
 [ -z "$docpinned" ] && ok "no pinned id at tier doc" || bad "pinned ids not enforced: $docpinned"
+unkilled=$(scripts/zbend-mapping --unkilled 2>/dev/null)
+[ -z "$unkilled" ] && ok "every pinned law is killed by a mutant" || bad "unkilled: $unkilled (add a mutants/*.sed that breaks each)"
 
-echo "3. SPEC.lock (pinned items)"
+echo "6. SPEC.lock (pinned items)"
 # A pinned item's fingerprint: its MAPPING row's Z text, plus the full text
 # of every law whose "# spec:" line cites it (law name through blank line).
 fingerprint() {
@@ -75,56 +178,20 @@ else
   bad "pinned item edited: review, then $0 --lock"
 fi
 
-echo "4. bend $PROOF"
-out=$(bend "$PROOF" --check-only 2>&1)
-if echo "$out" | grep -q '^ALL PROOFS CHECK'; then
-  ok "ALL PROOFS CHECK"
-else
-  echo "$out" | tail -12
-  bad "proofs"
-fi
-holes=$(grep -nE '\?TODO|@unsafe' -- *.bend 2>/dev/null | grep -v '_buggy' || true)
-[ -z "$holes" ] && ok "no ?TODO / @unsafe" || { echo "$holes"; bad "escape hatches"; }
-
-echo "5. mutants"
-nlaws=$(grep -c '^law ' "$LAWS" 2>/dev/null || echo 0)
-for m in mutants/*.sed; do
-  if [ ! -e "$m" ]; then
-    [ "$nlaws" = 0 ] && ok "none yet (no laws either)" || bad "no mutants/*.sed although $LAWS has $nlaws laws"
-    break
-  fi
-  target=$(sed -n 's/^# file: //p' "$m")
-  tmp=$(mktemp -d)
-  cp -- *.bend "$tmp"/
-  sed -i -f "$m" "$tmp/$target"
-  if cmp -s "$target" "$tmp/$target"; then
-    bad "$m: sed matched nothing"
-  elif ! bend "$tmp/$target" --check-only >/dev/null 2>&1; then
-    bad "$m: mutant does not compile (weak mutant)"
-  else
-    out=$(cd "$tmp" && bend "$PROOF" --check-only 2>&1)
-    if echo "$out" | grep -q '^SOME PROOFS FAIL'; then
-      ok "$m: $(echo "$out" | grep -o 'Location: [^ ]*' | head -1 | sed 's/Location: //') fails"
-    else
-      bad "$m: no law catches it"
-    fi
-  fi
-  rm -rf "$tmp"
-done
-
 if [ "$run_tests" = 1 ] && [ ! -x "$TESTS/run.sh" ]; then
-  echo "6. $TESTS/run.sh: none (nothing to run)"
+  echo "7. $TESTS/run.sh: none (nothing to run)"
 elif [ "$run_tests" = 1 ]; then
-  echo "6. $TESTS/run.sh"
-  out=$("$TESTS/run.sh" 2>&1)
-  if echo "$out" | grep -q '0 failed'; then
+  echo "7. $TESTS/run.sh"
+  out=$(timeout "$T_TESTS" "$TESTS/run.sh" 2>&1); rc=$?
+  if timed_out "$rc" "$TESTS/run.sh" "$T_TESTS"; then :
+  elif echo "$out" | grep -q '0 failed'; then
     ok "$(echo "$out" | grep '^Results')"
   else
     echo "$out" | tail -15
     bad "tests"
   fi
 else
-  echo "6. $TESTS/run.sh skipped (--no-tests)"
+  echo "7. $TESTS/run.sh skipped (--no-tests)"
 fi
 
 [ "$status" = 0 ] && echo "GATE PASSED" || echo "GATE FAILED"

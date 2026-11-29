@@ -1,0 +1,11 @@
+{
+  "crash_through_tail": {"locations": ["Laws.Advance.deadIffCrash","Laws.Advance.post","Laws.Advance.inv.proven","Laws.Advance.inv.noReverse"], "compiles": true},
+  "eat_does_not_grow": {"locations": ["Laws.Snake.grown_body.length","Advance.post.eaten","Advance.inv.eaten"], "compiles": true},
+  "eat_scores_twice": {"locations": ["Advance.post.eaten","Advance.inv.eaten"], "compiles": true},
+  "move_drops_tail_twice": {"locations": ["Laws.Snake.moved_body.length","Move.post.body.holds","Advance.inv.eaten"], "compiles": true},
+  "move_empties_body": {"locations": ["Laws.Snake.moved_body.length","Move.post.body.holds","Advance.inv.eaten"], "compiles": true},
+  "opposite_asymmetric": {"locations": ["Laws.Dir.is_opposite.sym","Laws.Dir.is_opposite.irrefl","Laws.Snake.turn.no_reversal"], "compiles": true},
+  "steer_bumps_score": {"locations": ["Laws.Steer.post"], "compiles": true},
+  "step_down_skips": {"locations": ["Laws.Step.reversible"], "compiles": true},
+  "turn_allows_reversal": {"locations": ["Laws.Snake.turn.no_reversal"], "compiles": true}
+}

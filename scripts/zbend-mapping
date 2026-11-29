@@ -7,17 +7,22 @@ Sources, all plain comments so no tool depends on another's output format:
   LAWS.bend      # spec: <Id>, ...  (+ # tier: bounded) before a law
   <shell>.bend   # guard: <Id>, ... before a run-time guard def
   tests/*.sh     # spec: <Id>, ...  in a black-box test
-File names come from zbend.conf (spec=, oracles=, laws=, shell=, tests=).
+  .zbend/mutants.json   written by scripts/zbend-check: which proof each mutant
+                        breaks; resolved through PROOF.bend to the laws it backs
+File names come from zbend.conf (spec=, oracles=, laws=, proof=, shell=, tests=).
 Run from the project root.
 
 Tier = best enforcement found: law > bounded > guard > test > doc.
-Usage: scripts/zbend-mapping [--check]   (--check: exit 1 if MAPPING.md is stale)
+A law only counts for real if some mutant kills it: the "killed by" column.
+Usage: scripts/zbend-mapping [--check | --unkilled]
+  --check     exit 1 if MAPPING.md is stale
+  --unkilled  print the pinned law/bounded ids no mutant kills (one line)
 """
-import re, sys, glob, os
+import re, sys, glob, os, json
 
 os.chdir(os.getcwd())
 CONF = {"spec": "SPEC.tex", "oracles": "ORACLES.bend", "laws": "LAWS.bend",
-        "shell": "main.bend", "tests": "tests"}
+        "proof": "PROOF.bend", "shell": "main.bend", "tests": "tests"}
 if os.path.exists("zbend.conf"):
     for line in open("zbend.conf"):
         line = line.split("#", 1)[0].strip()
@@ -25,7 +30,8 @@ if os.path.exists("zbend.conf"):
             k, v = line.split("=", 1)
             CONF[k.strip()] = v.strip()
 SPEC, ORACLES, LAWS, SHELL = CONF["spec"], CONF["oracles"], CONF["laws"], CONF["shell"]
-TESTS = CONF["tests"]
+TESTS, PROOF = CONF["tests"], CONF["proof"]
+MUTANTS = ".zbend/mutants.json"
 RANK = {"law": 0, "bounded": 1, "guard": 2, "test": 3, "doc": 4}
 
 
@@ -89,8 +95,56 @@ def tagged(path, tag, head):
     return out
 
 
+def proof_defs():
+    """{def name: body text} for PROOF.bend, body = lines up to the next def."""
+    defs, name, body = {}, None, []
+    if not os.path.exists(PROOF):
+        return defs
+    for line in open(PROOF):
+        m = re.match(r"def (\S+?)\(", line)
+        if m:
+            if name:
+                defs[name] = "".join(body)
+            name, body = m.group(1), []
+        elif name:
+            body.append(line)
+    if name:
+        defs[name] = "".join(body)
+    return defs
+
+
+def killed_laws():
+    """{law name: ["mutant (via lemma)", ...]} from .zbend/mutants.json.
+
+    When a recorded failure is a helper lemma, every Laws.* def whose body
+    uses it (transitively, depth 5) is counted as killed."""
+    if not os.path.exists(MUTANTS):
+        return None
+    data = json.load(open(MUTANTS))
+    defs = proof_defs()
+    out = {}
+    for mutant in sorted(data):
+        for loc in data[mutant].get("locations") or []:
+            if loc.startswith("Laws."):
+                out.setdefault(loc[5:], []).append(mutant)
+                continue
+            seen, frontier = {loc}, [loc]
+            for _ in range(5):
+                frontier = [n for n in defs if n not in seen and any(re.search(r"(^|[^A-Za-z0-9_.])" + re.escape(f) + r"\(", defs[n]) for f in frontier)]
+                seen.update(frontier)
+                if not frontier:
+                    break
+            for n in sorted(seen):
+                if n.startswith("Laws."):
+                    out.setdefault(n[5:], []).append("%s (via `%s`)" % (mutant, loc))
+    for law in out:
+        out[law] = sorted(set(out[law]))
+    return out
+
+
 def main():
     ids = spec_ids()
+    killed = killed_laws()
     oracles = oracle_lines() if os.path.exists(ORACLES) else {}
     laws = {}
     if os.path.exists(LAWS):
@@ -101,14 +155,16 @@ def main():
         for k, v in tagged(t, "spec", r"(\S+)").items():
             tests.setdefault(k, []).extend((os.path.basename(t), t, None) for _ in v[:1])
 
-    rows, counts = [], {}
+    rows, counts, unkilled, provable = [], {}, [], 0
     for ident, marker, z, line in ids:
-        tier, by = "doc", []
+        tier, by, kills = "doc", [], []
         for name, where, override in laws.get(ident, []):
             t = override or "law"
             by.append("%s `%s` (%s)" % (t, name, where))
             if RANK[t] < RANK[tier]:
                 tier = t
+            if killed is not None:
+                kills += killed.get(name, [])
         for name, where, _ in guards.get(ident, []):
             by.append("guard `%s` (%s)" % (name, where))
             if RANK["guard"] < RANK[tier]:
@@ -119,8 +175,17 @@ def main():
                 tier = "test"
         oracle = "`%s` (%s:%d)" % (ident, ORACLES, oracles[ident]) if ident in oracles else "—"
         counts[tier] = counts.get(tier, 0) + 1
-        rows.append("| `%s` | %s | `%s` | %s | **%s** | %s |" % (
-            ident, marker, z.replace("|", "\\|"), oracle, tier, "<br>".join(by) or "—"))
+        if tier in ("law", "bounded"):
+            kills = sorted(set(kills))
+            killed_by = "?" if killed is None else ("<br>".join("`%s`" % k if " " not in k else k for k in kills) or "—")
+            if marker == "pinned":
+                provable += 1
+                if killed is not None and not kills:
+                    unkilled.append(ident)
+        else:
+            killed_by = "n/a"
+        rows.append("| `%s` | %s | `%s` | %s | **%s** | %s | %s |" % (
+            ident, marker, z.replace("|", "\\|"), oracle, tier, "<br>".join(by) or "—", killed_by))
 
     out = ["# MAPPING.md — Z predicate → Bend enforcement", "",
            "Generated by `scripts/zbend-mapping`; do not edit. One row per `%% id:` in",
@@ -128,12 +193,17 @@ def main():
            "", "Tiers, best first: **law** (proven in PROOF.bend), **bounded** (law over an",
            "enumerated finite domain, computed by the checker), **guard** (checked at run",
            "time by " + SHELL + ", a violation stops the program), **test** (black-box test only),",
-           "**doc** (not enforced — a visible gap).", "",
-           "Summary: " + ", ".join("%d %s" % (counts.get(t, 0), t) for t in RANK), "",
-           "| id | marker | Z (SPEC.tex) | oracle | tier | enforced by |",
-           "|---|---|---|---|---|---|"] + rows + [""]
+           "**doc** (not enforced — a visible gap). \"killed by\" names the deliberate bug in",
+           "`mutants/` that makes the law fail: a law no bug can break proves nothing.", "",
+           "Summary: " + ", ".join("%d %s" % (counts.get(t, 0), t) for t in RANK) + "; " + (
+               "%d of %d pinned law/bounded ids killed by a mutant" % (provable - len(unkilled), provable)
+               if killed is not None else "mutant coverage unknown (run scripts/zbend-check)"), "",
+           "| id | marker | Z (SPEC.tex) | oracle | tier | enforced by | killed by |",
+           "|---|---|---|---|---|---|---|"] + rows + [""]
     text = "\n".join(out)
-    if "--check" in sys.argv:
+    if "--unkilled" in sys.argv:
+        print(",".join(unkilled))
+    elif "--check" in sys.argv:
         current = open("MAPPING.md").read() if os.path.exists("MAPPING.md") else ""
         if current != text:
             print("MAPPING.md is stale: run scripts/zbend-mapping", file=sys.stderr)

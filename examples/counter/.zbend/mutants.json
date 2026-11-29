@@ -1,0 +1,5 @@
+{
+  "dec_wraps_to_max": {"locations": ["Laws.Step.post"], "compiles": true},
+  "inc_ignores_max": {"locations": ["Laws.Step.inv","Laws.Step.out","Laws.Step.post"], "compiles": true},
+  "show_off_by_one": {"locations": ["Counter.inc.out","Laws.Step.out","Counter.inc.post","Laws.Step.post"], "compiles": true}
+}

@@ -72,7 +72,11 @@ repo's `examples/snake/PROOF.bend`: `Bool.disc`, `Bool.false_is_not_true`, `Bool
    `# guard:`) → test (`# spec:` in a tests/*.sh) → doc (row stays, tier
    `doc`; forbidden for pinned ids).
 8. **Mutants**: when a new law lands, add a `mutants/<name>.sed` that breaks
-   exactly its behaviour, so the gate proves the law bites.
+   exactly its behaviour, so the gate proves the law bites. The gate
+   records which proofs each mutant breaks (`.zbend/mutants.json`, commit
+   it) and fails on a pinned law/bounded id that no mutant kills; read the
+   "killed by" column of `MAPPING.md` to see the gaps. Mutants must still
+   compile.
 9. **Cleaned projects**: after `scripts/zbend-clean`, `SPEC.lock` still
    holds the fingerprints of the previous laws, so the gate's lock step is
    expected to fail until the human reviews the new laws and re-locks.

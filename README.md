@@ -31,7 +31,11 @@ expected to read, side by side with its Z line.
 
 **2. Every id gets an enforcement tier, and nothing is dropped.** The
 AI tries the strongest tier first and steps down the ladder when it has
-to; the outcome is recorded, never hidden.
+to; the outcome is recorded, never hidden. A law only counts once a
+deliberate bug in `mutants/` makes it fail: the mapping's "killed by"
+column, and the gate rejects a pinned law that no mutant kills. A law no
+bug can break proves nothing — a lesson from the Forge mutation campaign
+(arXiv 2606.22413), where 134 of 186 mutants survived three verifiers.
 
 | Tier | Meaning | Typical case |
 |---|---|---|
@@ -71,8 +75,9 @@ table is what a human reviews.
 `scripts/zbend-check` is the gate. It fails if the Z does not typecheck,
 if the mapping is stale, if a pinned id is at tier `doc`, if a pinned Z
 line or a law citing it changed since the last `--lock`, if a proof
-fails or cheats (`?TODO`, `@unsafe`), if a deliberate bug in `mutants/`
-is *not* caught by a law, or if a test fails.
+fails or cheats (`?TODO`, `@unsafe`), if oracles or core do IO, if a
+deliberate bug in `mutants/` is *not* caught by a law or a pinned law is
+caught by *no* bug, or if a test fails. Every tool runs under a timeout.
 
 ## Who does what
 
