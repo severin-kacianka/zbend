@@ -73,19 +73,21 @@ The pipeline for one Z line:
                                         |
                                         v
                                  MAPPING.md
-                                 | Eat.post.score | pinned | law | Advance.post |
+                                 | Eat.post.score | pinned | law | Advance.post | eat_scores_twice |
 ```
 
 `MAPPING.md` is generated from the comments in the files: one row per
-id with its Z text, its oracle, its tier, and what enforces it. That
-table is what a human reviews.
+id with its Z text, whether it is pinned, human or generated, its
+oracle, its tier, what enforces it, and which deliberate bug kills it.
+That table is what a human reviews.
 
 `scripts/zbend-check` is the gate. It fails if the Z does not typecheck,
-if `SPEC.tex` is not `HUMAN.tex` plus insertions, if the mapping is stale, if a pinned id is at tier `doc`, if a pinned Z
-line or a law citing it changed since the last `--lock`, if a proof
-fails or cheats (`?TODO`, `@unsafe`), if oracles or core do IO, if a
-deliberate bug in `mutants/` is *not* caught by a law or a pinned law is
-caught by *no* bug, or if a test fails. Every tool runs under a timeout.
+if `SPEC.tex` is not `HUMAN.tex` plus insertions, if the mapping is
+stale, if a pinned id is at tier `doc`, if a pinned Z line or a law
+citing it changed since the last `--lock`, if a proof fails or cheats
+(`?TODO`, `@unsafe`), if oracles or core do IO, if a deliberate bug in
+`mutants/` is *not* caught by a law or a pinned law is caught by *no*
+bug, or if a test fails. Every tool runs under a timeout.
 
 ## Who does what
 
@@ -120,10 +122,11 @@ mkdir ~/counter && cd ~/counter
 ~/zbend/scripts/zbend-init . --name counter
 ```
 
-You get a git repo with `scripts/` (check, mapping, init, clean), the
-`zbend` skill under `.claude/`, `czt.sty`, `AGENTS.md`, empty `mutants/`
-and `tests/`, `zbend.conf` (which names `counter_core.bend` and
-`counter.bend` as the files to derive), and a `HUMAN.tex` skeleton: a
+You get a git repo with `scripts/` (check, mapping, typecheck, pdf,
+clean, next, init), the `zbend` skill and a `.claude/settings.json` that
+forbids the AI's edit tools on `HUMAN.tex`, `czt.sty`, `AGENTS.md`, empty
+`mutants/` and `tests/`, `zbend.conf` (which names `counter_core.bend`
+and `counter.bend` as the files to derive), and a `HUMAN.tex` skeleton: a
 counter bounded by 10, with one invariant, one operation and an
 initialisation conjecture.
 
@@ -153,7 +156,9 @@ text verbatim plus the Z it adds), then `ORACLES.bend`,
 `mutants/*.sed`, and tests if you have a harness, looping on
 `scripts/zbend-check --no-tests` until only the lock step fails. It
 reports the tier summary and every downgrade — a law it could not prove
-and turned into a run-time guard, for instance.
+and turned into a run-time guard, for instance — and ends, like every
+zbend command, with `scripts/zbend-next`: where the project stands and
+what to do next.
 
 ### 4. Review
 
@@ -176,8 +181,9 @@ git add -A && git commit -m "Derived from spec"
 ```
 
 From here on, every change to the spec is step 2, then `/zbend`, then 4
-and 5. The gate refuses if a pinned line or a law citing it changed
-without a re-lock.
+and 5. After you edit `HUMAN.tex` the gate reports `SPEC.tex` out of
+sync until `/zbend` has refreshed it, and it refuses if a pinned line or
+a law citing it changed without a re-lock.
 
 `tests/run.sh` is yours to write (the gate skips that step while it is
 absent); snake's tmux-driven suite in `examples/snake/tests/` is one
@@ -210,9 +216,8 @@ you have reviewed the new `LAWS.bend` and `ORACLES.bend` and run
 
 `examples/snake/` is a complete zbend project: a terminal Snake game.
 Its `SPEC.tex` has 23 predicate ids (17 from `HUMAN.tex`, 6 added by
-the AI); today 19 are laws, 1 is bounded,
-2 are guards, 1 is a test, 0 are unenforced. Three commands worth
-running inside `examples/snake`:
+the AI); today 19 are laws, 1 is bounded, 2 are guards, 1 is a test,
+0 are unenforced. Three commands worth running inside `examples/snake`:
 
 ```sh
 bend snake.bend                  # play it (arrow keys, q quits)
@@ -258,10 +263,9 @@ printf 'inc\ninc\nshow\ndec\nquit\n' | bend counter.bend     # 1 2 2 1
 
 ## Writing Z for zbend
 
-- One predicate per line, ending in `\\`, with `%% id: <Name>` and
-  optionally `%% pinned` directly above it, in `HUMAN.tex` — the only
-  file you write. For a conjecture, put
-  the id above `\begin{zed}`.
+- Write only `HUMAN.tex`. One predicate per line, ending in `\\`, with
+  `%% id: <Name>` and optionally `%% pinned` directly above it. For a
+  conjecture, put the id above `\begin{zed}`.
 - Quantify over schema components and concrete state. A `\forall` over
   an infinite type, an `\exists`, or a nondeterministic postcondition
   will not get an oracle and lands on `test` or `doc` — the mapping
@@ -312,8 +316,10 @@ next steps, one line each, the recommended one marked.
   ```
   Its exit code is 0 even on errors; `scripts/zbend-typecheck` wraps it
   with a real one.
-- `tmux` — for the example's test suite and therefore its gate.
-- `python3` (standard library only) — for `scripts/zbend-mapping`.
+- `tmux` — for snake's test suite and therefore its gate (counter's
+  piped-input tests need none).
+- `python3` (standard library only) — for `scripts/zbend-mapping` and
+  the gate's mutant bookkeeping.
 - `pdflatex` with `texlive-latex-recommended`, `texlive-fonts-recommended`
   and `texlive-science` (for the `stmaryrd` symbols) — only to rebuild
   `SPEC.pdf`.
