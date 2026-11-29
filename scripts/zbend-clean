@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Remove everything derived from SPEC.tex so /zbend can re-create it from
-# scratch: the oracles, laws, proof, core and shell named in zbend.conf,
-# MAPPING.md, the mutants, Bend build output. Kept: SPEC.tex, SPEC.pdf,
-# SPEC.lock (the gate then fails at its lock step until a human reviews
-# the new laws and re-locks: that is the review), README.md, zbend.conf,
-# scripts/, .claude/, czt.sty, AGENTS.md, and anything zbend.conf does
-# not name.
+# Remove everything derived from HUMAN.tex so /zbend can re-create it from
+# scratch: SPEC.tex, the oracles, laws, proof, core and shell named in
+# zbend.conf, MAPPING.md, the mutants, Bend build output. Kept: HUMAN.tex,
+# SPEC.pdf, SPEC.lock (the gate then fails at its lock step until a human
+# reviews the new laws and re-locks: that is the review), README.md,
+# zbend.conf, scripts/, .claude/, czt.sty, AGENTS.md, and anything
+# zbend.conf does not name.
 #
 # Usage: scripts/zbend-clean [-n|--dry-run] [--tests]
 #   -n, --dry-run  list what would be removed, remove nothing
@@ -25,7 +25,7 @@ done
 
 TESTS=$(conf tests); TESTS=${TESTS:-tests}
 targets=()
-for key in oracles laws proof core shell; do
+for key in spec oracles laws proof core shell; do
   f=$(conf "$key")
   [ -n "$f" ] && [ -e "$f" ] && [ ! -L "$f" ] && targets+=("$f")
   [ -n "$f" ] && [ -e "${f%.bend}.gpu" ] && targets+=("${f%.bend}.gpu")
@@ -52,10 +52,10 @@ done
 
 cat <<EOF
 
-Kept: $(conf spec) SPEC.pdf SPEC.lock zbend.conf scripts/ and everything zbend.conf does not name.
+Kept: $(conf human) SPEC.pdf SPEC.lock zbend.conf scripts/ and everything zbend.conf does not name.
 Next:
-  scripts/zbend-mapping              # MAPPING.md: every id back at tier doc
-  in Claude Code: /zbend             # re-derive oracles, code, laws, proofs, guards, mutants
+  scripts/zbend-mapping              # MAPPING.md from HUMAN.tex: every id back at tier doc
+  in Claude Code: /zbend             # re-derive SPEC.tex, oracles, code, laws, proofs, guards, mutants
   scripts/zbend-check --no-tests     # expect the SPEC.lock step to fail until you review and
   scripts/zbend-check --lock         # re-lock the pinned items
 EOF

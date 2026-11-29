@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Set up a new zbend project in DIR (default: the current directory):
 # copies the toolkit from this repo, writes zbend.conf, and drops a
-# SPEC.tex skeleton if there is none. Existing files are never overwritten.
+# HUMAN.tex skeleton if there is none. Existing files are never overwritten.
 #
 # Usage: scripts/zbend-init [DIR] [--name NAME]
 #   NAME  base name of the Bend program (default: the directory name);
@@ -35,7 +35,8 @@ chmod +x scripts/zbend-check scripts/zbend-mapping scripts/zbend-init scripts/zb
 put "$src/.claude/skills/zbend/SKILL.md" .claude/skills/zbend/SKILL.md
 put "$src/templates/czt.sty" czt.sty
 put "$src/templates/AGENTS.md" AGENTS.md
-put "$src/templates/SPEC.tex" SPEC.tex
+put "$src/templates/HUMAN.tex" HUMAN.tex
+put "$src/templates/settings.json" .claude/settings.json
 mkdir -p mutants tests
 [ -e mutants/.gitkeep ] || : > mutants/.gitkeep
 
@@ -49,10 +50,10 @@ fi
 cat <<EOF
 
 Next:
-  1. put your Z in SPEC.tex (one predicate per line, %% id: + %% pinned above it)
+  1. put your Z in HUMAN.tex (one predicate per line, %% id: + %% pinned above it)
   2. scripts/zbend-typecheck            # CZT, with an honest exit code
   3. scripts/zbend-mapping              # MAPPING.md: every id at tier doc for now
-  4. in Claude Code: /zbend             # derives oracles, code, laws, proofs, guards
+  4. in Claude Code: /zbend             # writes SPEC.tex (your Z plus its additions), oracles, code, laws, proofs
   5. scripts/zbend-check --no-tests     # then review MAPPING.md and ORACLES.bend
   6. scripts/zbend-check --lock         # your sign-off on the pinned items
 EOF

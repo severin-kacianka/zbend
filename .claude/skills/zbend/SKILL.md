@@ -18,7 +18,8 @@ repo's `examples/snake/PROOF.bend`: `Bool.disc`, `Bool.false_is_not_true`, `Bool
 
 | File | Who writes | What |
 |---|---|---|
-| `SPEC.tex` | human (+ LLM for `%% generated` items) | Z schemas, invariants, pre/postconditions, conjectures; every predicate line has `%% id: <Id>` and `%% pinned` or `%% generated` |
+| `HUMAN.tex` | human only — **never edit it** | Z schemas, invariants, pre/postconditions, conjectures; predicate lines carry `%% id: <Id>` and optionally `%% pinned` |
+| `SPEC.tex` | LLM | `HUMAN.tex` verbatim plus inserted Z (the gate diffs them: insertions only, never a changed or dropped human line, never `%% pinned` on an inserted line) |
 | `ORACLES.bend` | LLM, human reviews | one `def <Id>(..) -> Bool` per id, Z line quoted above it, Base combinators only, no IO, one Z clause per conjunct in Z order |
 | `LAWS.bend` | LLM, human reviews | one law per enforced id, preceded by `# spec: <Id>, ...` and optionally `# tier: bounded` |
 | `PROOF.bend` | LLM | proofs; never `?TODO`, never `@unsafe` |
@@ -32,13 +33,17 @@ repo's `examples/snake/PROOF.bend`: `Bool.disc`, `Bool.false_is_not_true`, `Bool
 
 ## Procedure
 
-1. **Read** `SPEC.tex`; list every `%% id:` with its marker. Pinned items are a
+1. **Read** `HUMAN.tex`; list every `%% id:` with its marker. Pinned items are a
    contract: never edit their Z text or the text of a law that cites them.
-2. **Complete the spec** where the user left gaps (missing invariants,
-   initialisation theorem, preservation conjectures, frame conditions). Add
-   each as a new `%% id:` with `%% generated`. Keep the Z idiomatic
-   (`\forall Op @ ...`, `\exists S' @ Init`). Run `scripts/zbend-typecheck`
-   (it wraps `czt zedtypecheck` with a real exit code).
+   Never edit `HUMAN.tex` at all; if it must change, tell the human.
+2. **Complete the spec into `SPEC.tex`**: start from `HUMAN.tex` verbatim
+   (every line, same order) and insert what is missing (invariants,
+   initialisation theorem, preservation conjectures, frame conditions),
+   each with its own `%% id:` and a `%% generated` comment for readers.
+   Keep the Z idiomatic (`\forall Op @ ...`, `\exists S' @ Init`). On later
+   runs refresh `SPEC.tex` the same way; a human-adopted item (now in
+   `HUMAN.tex`) replaces the generated one. Check with
+   `scripts/zbend-mapping --sync` and `scripts/zbend-typecheck`.
 3. **Oracles**: for each id without a `def <Id>` in `ORACLES.bend`, write one.
    Rules: quote the Z line in the comment above; use only Base functions
    (`Bool.and/not`, `List.contains/all/length/take`, `Nat.is_eq`, `U32.is_eq`,

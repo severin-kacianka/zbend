@@ -2,9 +2,10 @@
 # The zbend gate: everything that must hold before SPEC.tex, ORACLES.bend,
 # LAWS.bend, PROOF.bend and the code are accepted together.
 #
-#   1. SPEC.tex typechecks with CZT (via scripts/zbend-typecheck)
-#   2. no ?TODO / @unsafe anywhere; oracles and core do no IO and never
-#      import the shell
+#   1. HUMAN.tex and SPEC.tex typecheck with CZT (via scripts/zbend-typecheck)
+#   2. SPEC.tex is HUMAN.tex plus insertions (no human line changed, no
+#      %% pinned on a generated line); no ?TODO / @unsafe anywhere; oracles
+#      and core do no IO and never import the shell
 #   3. bend PROOF.bend checks
 #   4. every mutant in mutants/*.sed still compiles but makes a proof fail;
 #      which proof is recorded in .zbend/mutants.json for the mapping
@@ -15,11 +16,12 @@
 #
 # Usage: scripts/zbend-check [--no-tests] [--lock]
 #   --lock   rewrite SPEC.lock from the current pinned items (a human action)
-# zbend.conf keys read here: spec, proof, laws, oracles, core, shell, tests,
+# zbend.conf keys read here: human, spec, proof, laws, oracles, core, shell, tests,
 # timeout_czt (120), timeout_bend (600), timeout_tests (1200), in seconds.
 set -uo pipefail
 [ -f zbend.conf ] || { echo "no zbend.conf here: run from the project root (scripts/zbend-init creates one)" >&2; exit 2; }
 conf() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([^#]*\).*/\1/p" zbend.conf | sed 's/[[:space:]]*$//' | head -1; }
+HUMAN=$(conf human); HUMAN=${HUMAN:-HUMAN.tex}
 SPEC=$(conf spec); SPEC=${SPEC:-SPEC.tex}
 PROOF=$(conf proof); PROOF=${PROOF:-PROOF.bend}
 LAWS=$(conf laws); LAWS=${LAWS:-LAWS.bend}
@@ -55,6 +57,12 @@ else
 fi
 
 echo "2. lint"
+if out=$(scripts/zbend-mapping --sync 2>&1); then
+  echo "$out" | sed 's/^/  /'
+else
+  echo "$out" | sed 's/^/    /'
+  bad "$SPEC out of sync with $HUMAN: re-run /zbend (never edit $HUMAN for the AI)"
+fi
 holes=$(grep -nE '\?TODO|@unsafe' -- *.bend 2>/dev/null | grep -v '_buggy' || true)
 [ -z "$holes" ] && ok "no ?TODO / @unsafe" || { echo "$holes"; bad "escape hatches"; }
 # Oracles and the core are the pure layer: no effects, no dependency on the

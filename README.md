@@ -2,8 +2,10 @@
 
 zbend turns a Z specification into an enforced Bend program. A human
 writes what the program must do in **Z notation**, the classic
-mathematical specification language. An AI assistant derives the code,
-the formal laws, and their proofs in **[Bend](https://bend-lang.com)**, a
+mathematical specification language, in `HUMAN.tex` — the only file
+they ever edit. An AI assistant completes it into `SPEC.tex` (the
+human's text verbatim plus what was missing) and derives the code, the
+formal laws, and their proofs in **[Bend](https://bend-lang.com)**, a
 language whose type checker is also a proof checker. A gate script then
 shows, for every single line of the Z, how it is enforced — by a
 machine-checked proof, a run-time check, or a test — and refuses
@@ -22,8 +24,8 @@ mathematical notation, not a program — sets, relations, quantifiers over
 infinite types. zbend is the bridge, built on three rules.
 
 **1. Every Z predicate gets an id and an oracle.** Each predicate line in
-`SPEC.tex` carries a comment `%% id: <Name>` (invisible to the Z
-typechecker and the PDF). For each id the AI writes an *oracle*: a tiny
+the Z carries a comment `%% id: <Name>` (invisible to the Z typechecker
+and the PDF). For each id the AI writes an *oracle*: a tiny
 Bend function returning `Bool` that says the same thing as the Z line,
 using only standard combinators, one Z clause per conjunct, in Z order.
 The oracle is the trust boundary and the one piece of Bend a human is
@@ -45,17 +47,23 @@ bug can break proves nothing — a lesson from the Forge mutation campaign
 | **test** | covered by a black-box test only | an operation that does IO or draws randomness |
 | **doc** | not enforced — a visible gap, forbidden for pinned ids | a `\forall` over an infinite type |
 
-**3. Pinned versus generated.** The human marks the predicates that are
-their contract `%% pinned`; their Z text and the laws citing them are
-fingerprinted in `SPEC.lock`, and the gate refuses any change until the
-human re-locks. A partial spec is fine: the AI fills gaps (missing
-invariants, the initialisation theorem, preservation conjectures) marked
-`%% generated`, which the human promotes, keeps, or deletes.
+**3. Human versus generated, by file.** `HUMAN.tex` is written only by
+the human; the AI writes `SPEC.tex`, which must be `HUMAN.tex` verbatim
+plus insertions — the gate diffs the two, so every line's provenance is
+mechanical, not a matter of markers. A partial `HUMAN.tex` is fine: the
+AI inserts what is missing (invariants, the initialisation theorem,
+preservation conjectures, frame conditions), and those ids show as
+**generated** in the mapping. Within `HUMAN.tex`, `%% pinned` marks the
+predicates that are the contract: their Z text and the laws citing them
+are fingerprinted in `SPEC.lock`, and the gate refuses any change until
+the human re-locks. Nobody copies Z between files: to adopt a generated
+item, the human writes it into `HUMAN.tex` in their own words.
 
 The pipeline for one Z line:
 
 ```
- SPEC.tex (Z, human)            ORACLES.bend (one Bool per Z line)
+ HUMAN.tex (Z, human) ─ AI ─> SPEC.tex (verbatim + insertions)
+                                 ORACLES.bend (one Bool per Z line)
    %% id: Eat.post.score   -->   def Eat.post.score(score, score2) -> Bool:
    score' = score + 1              Nat.is_eq(score2, 1n + score)
                                         |
@@ -73,7 +81,7 @@ id with its Z text, its oracle, its tier, and what enforces it. That
 table is what a human reviews.
 
 `scripts/zbend-check` is the gate. It fails if the Z does not typecheck,
-if the mapping is stale, if a pinned id is at tier `doc`, if a pinned Z
+if `SPEC.tex` is not `HUMAN.tex` plus insertions, if the mapping is stale, if a pinned id is at tier `doc`, if a pinned Z
 line or a law citing it changed since the last `--lock`, if a proof
 fails or cheats (`?TODO`, `@unsafe`), if oracles or core do IO, if a
 deliberate bug in `mutants/` is *not* caught by a law or a pinned law is
@@ -83,13 +91,13 @@ caught by *no* bug, or if a test fails. Every tool runs under a timeout.
 
 | Step | Human | AI (`.claude/skills/zbend/SKILL.md`) | Gate |
 |---|---|---|---|
-| write the spec, possibly partial | `SPEC.tex`, mark `%% pinned` | — | `scripts/zbend-typecheck` |
-| fill the gaps | — | adds `%% generated` items | — |
+| write the spec, possibly partial | `HUMAN.tex`, mark `%% pinned` | — | `scripts/zbend-typecheck` |
+| complete the spec | — | `SPEC.tex` = `HUMAN.tex` + inserted Z | diff: insertions only |
 | derive | — | oracles, code, laws, proofs, guards, tests, mutants | `bend PROOF.bend`, mutants |
-| review | `MAPPING.md`, `ORACLES.bend`, generated items | — | mapping current, no pinned `doc` |
+| review | `MAPPING.md`, `ORACLES.bend`, the generated rows | — | mapping current, no pinned `doc` |
 | sign off | `scripts/zbend-check --lock` | — | `SPEC.lock` |
 
-The human creates exactly one file, `SPEC.tex`, and reads three
+The human creates exactly one file, `HUMAN.tex`, and reads three
 (`MAPPING.md`, `ORACLES.bend`, `LAWS.bend`). Everything else is derived
 and trusted only through the gate.
 
@@ -115,7 +123,7 @@ mkdir ~/counter && cd ~/counter
 You get a git repo with `scripts/` (check, mapping, init, clean), the
 `zbend` skill under `.claude/`, `czt.sty`, `AGENTS.md`, empty `mutants/`
 and `tests/`, `zbend.conf` (which names `counter_core.bend` and
-`counter.bend` as the files to derive), and a `SPEC.tex` skeleton: a
+`counter.bend` as the files to derive), and a `HUMAN.tex` skeleton: a
 counter bounded by 10, with one invariant, one operation and an
 initialisation conjecture.
 
@@ -124,7 +132,7 @@ initialisation conjecture.
 Replace the skeleton with your Z, or start by editing it. One predicate
 per line ending in `\\`; `%% id: <Name>` directly above every line you
 want tracked; `%% pinned` under the id for the ones that are your
-contract. Leave gaps: the AI fills them in later as `%% generated`.
+contract. Leave gaps: the AI fills them in `SPEC.tex`, never here.
 
 ```sh
 scripts/zbend-typecheck          # CZT typecheck with an honest exit code
@@ -139,7 +147,8 @@ git add -A && git commit -m "Spec"
 claude                           # then type: /zbend
 ```
 
-The skill reads `zbend.conf` and `SPEC.tex` and writes `ORACLES.bend`,
+The skill reads `zbend.conf` and `HUMAN.tex`, writes `SPEC.tex` (your
+text verbatim plus the Z it adds), then `ORACLES.bend`,
 `counter_core.bend`, `counter.bend`, `LAWS.bend`, `PROOF.bend`,
 `mutants/*.sed`, and tests if you have a harness, looping on
 `scripts/zbend-check --no-tests` until only the lock step fails. It
@@ -154,8 +163,9 @@ Read three things:
   A pinned id at `doc` fails the gate.
 - `ORACLES.bend` — does each oracle say what its quoted Z line says?
   This is the only Bend you have to read.
-- the `%% generated` lines in `SPEC.tex` — promote to `%% pinned`, keep,
-  or delete.
+- the **generated** rows — the Z the AI added in `SPEC.tex`. Agree? Then
+  write it into `HUMAN.tex` yourself (and pin it) so it becomes yours;
+  disagree? Say so, and the AI drops it on the next run.
 
 ### 5. Sign off
 
@@ -178,16 +188,16 @@ the skill copies from `examples/snake/PROOF.bend`.
 ### Starting over
 
 Everything except the spec is derived, so it can be thrown away and
-re-created at any time — after a large change to `SPEC.tex`, to try a
+re-created at any time — after a large change to `HUMAN.tex`, to try a
 different AI, or just to check that the method is reproducible:
 
 ```sh
-scripts/zbend-clean -n           # preview: the oracles, code, laws, proof, MAPPING.md, mutants
+scripts/zbend-clean -n           # preview: SPEC.tex, the oracles, code, laws, proof, MAPPING.md, mutants
 scripts/zbend-clean              # delete them (--tests drops the test cases too)
-claude                           # /zbend re-derives everything from SPEC.tex
+claude                           # /zbend re-derives everything from HUMAN.tex
 ```
 
-What survives a clean: `SPEC.tex`, `SPEC.pdf`, `SPEC.lock`, `README.md`,
+What survives a clean: `HUMAN.tex`, `SPEC.pdf`, `SPEC.lock`, `README.md`,
 `zbend.conf`, the toolkit, and any file `zbend.conf` does not name.
 `SPEC.lock` is kept on purpose: it still fingerprints the *previous*
 laws, so after the re-derivation the gate stops at its lock step until
@@ -199,7 +209,8 @@ you have reviewed the new `LAWS.bend` and `ORACLES.bend` and run
 ### snake
 
 `examples/snake/` is a complete zbend project: a terminal Snake game.
-Its `SPEC.tex` has 23 predicate ids; today 19 are laws, 1 is bounded,
+Its `SPEC.tex` has 23 predicate ids (17 from `HUMAN.tex`, 6 added by
+the AI); today 19 are laws, 1 is bounded,
 2 are guards, 1 is a test, 0 are unenforced. Three commands worth
 running inside `examples/snake`:
 
@@ -248,7 +259,8 @@ printf 'inc\ninc\nshow\ndec\nquit\n' | bend counter.bend     # 1 2 2 1
 ## Writing Z for zbend
 
 - One predicate per line, ending in `\\`, with `%% id: <Name>` and
-  `%% pinned` or `%% generated` directly above it. For a conjecture, put
+  optionally `%% pinned` directly above it, in `HUMAN.tex` — the only
+  file you write. For a conjecture, put
   the id above `\begin{zed}`.
 - Quantify over schema components and concrete state. A `\forall` over
   an infinite type, an `\exists`, or a nondeterministic postcondition
@@ -263,7 +275,7 @@ printf 'inc\ninc\nshow\ndec\nquit\n' | bend counter.bend     # 1 2 2 1
 
 ```
 scripts/     zbend-check (the gate), zbend-mapping, zbend-init, zbend-clean, zbend-typecheck, zbend-pdf
-templates/   what zbend-init puts into a new project (czt.sty, AGENTS.md, SPEC.tex skeleton, zbend.conf)
+templates/   what zbend-init puts into a new project (czt.sty, AGENTS.md, HUMAN.tex skeleton, zbend.conf, settings.json)
 .claude/     the zbend skill: the AI-side procedure
 examples/    snake/ (a terminal game) and counter/ (stdin I/O), two complete zbend projects
 ```
@@ -286,13 +298,13 @@ bend PROOF.bend                  # just the proofs -> ALL PROOFS CHECK
 
 - `bend` — tested against 2.0.40. Install: `curl -fsSL
   https://bend-lang.com/install.sh | sh`
-- `czt` — the Community Z Tools typechecker, for `SPEC.tex` and the gate.
+- `czt` — the Community Z Tools typechecker, for the Z and the gate.
   Download `czt.jar` (the 2016-04-09 1.6.0 nightly from SourceForge) to
   `~/.czt/czt.jar`, install a JRE, and create a wrapper:
   ```sh
   printf '#!/bin/sh\nexec java -jar "$HOME/.czt/czt.jar" "$@"\n' > ~/.local/bin/czt
   chmod +x ~/.local/bin/czt
-  czt zedtypecheck SPEC.tex
+  czt zedtypecheck HUMAN.tex
   ```
   Its exit code is 0 even on errors; `scripts/zbend-typecheck` wraps it
   with a real one.

@@ -45,7 +45,8 @@ Things the proofs needed that the snake example did not:
 
 | File | What |
 |---|---|
-| `SPEC.tex` | the Z: `State`, `Init`, `CMD`, the operations `Increment`, `AtMax`, `Decrement`, `AtMin`, `Show`, `Quit`, and four conjectures |
+| `HUMAN.tex` | the human's Z: `State`, `Init`, `CMD`, the operations `Increment`, `AtMax`, `Decrement`, `AtMin`, `Show`, `Quit`, and one conjecture |
+| `SPEC.tex`, `SPEC.pdf` | the AI-completed spec: `HUMAN.tex` verbatim plus three inserted conjectures, and its rendering |
 | `SPEC.lock`, `MAPPING.md`, `zbend.conf` | the lock on the 12 pinned ids, the generated mapping, the file names |
 | `ORACLES.bend` | one `Bool` oracle per id, plus the enumerations for the bounded laws |
 | `LAWS.bend`, `PROOF.bend` | 5 laws and their proofs, with the toolkit lemmas copied from snake |

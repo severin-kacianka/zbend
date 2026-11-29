@@ -234,11 +234,16 @@ The quit key ($q$ or Ctrl-C) stops the game before any movement
 \where
   status = playing \\
   key? = kQuit \\
-  status' = quit \\
+  status' = quit
+\end{schema}
+
+Quitting changes nothing but the status.
+
 %% id: Quit.post.frame
 %% generated
-  body' = body \land dir' = dir \land pending' = pending \land food' = food \land score' = score
-\end{schema}
+\begin{zed}
+  \vdash? \forall Quit @ body' = body \land dir' = dir \land pending' = pending \land food' = food \land score' = score
+\end{zed}
 
 \subsection{Tick}
 
