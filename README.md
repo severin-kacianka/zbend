@@ -59,6 +59,47 @@ are fingerprinted in `SPEC.lock`, and the gate refuses any change until
 the human re-locks. Nobody copies Z between files: to adopt a generated
 item, the human writes it into `HUMAN.tex` in their own words.
 
+Files, and who writes them. The pure core is what the laws reach; the
+shell adds the IO around it and is covered by guards and tests —
+together they are the program:
+
+```mermaid
+flowchart TB
+  subgraph you [you write]
+    H["HUMAN.tex<br/>your Z, %% id: and %% pinned"]
+  end
+  subgraph ai [the AI derives]
+    S["SPEC.tex<br/>HUMAN.tex verbatim + inserted Z"]
+    O["ORACLES.bend<br/>one Bool per Z line"]
+    C["core.bend<br/>pure operations: State -> State"]
+    P["LAWS.bend + PROOF.bend<br/>one law per id, proven"]
+    M["mutants/*.sed<br/>one bug per law"]
+    IO["shell.bend<br/>read input, print, randomness,<br/>run-time guards"]
+    T["tests/<br/>black-box, for what laws cannot reach"]
+  end
+  subgraph gate [the gate]
+    G{{"scripts/zbend-check"}}
+    MAP["MAPPING.md<br/>id → oracle → tier → killed by"]
+    LK["SPEC.lock<br/>your sign-off (--lock)"]
+  end
+  H -- "insertions only" --> S
+  S --> O
+  S --> C
+  O --> P
+  C --> P
+  P --> M
+  C -- "called by" --> IO
+  O -. "guard tier" .-> IO
+  IO --> T
+  S --> G
+  P --> G
+  M --> G
+  T --> G
+  G --> MAP
+  MAP -. "review, then" .-> LK
+  LK --> G
+```
+
 The pipeline for one Z line:
 
 ```
